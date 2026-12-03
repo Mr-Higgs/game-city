@@ -1,0 +1,191 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import * as THREE from 'three';
+import type { Physics } from './physics';
+
+export const carTypes = {
+  coupe: { label: 'Quay Flash', color: 0xe96a51, w: 1.82, d: 4.05, cabin: .51, mass: 820, force: 4200, max: 32, grip: 1.56 },
+  wagon: { label: 'Saltline Wagon', color: 0x429c9b, w: 1.9, d: 4.58, cabin: .73, mass: 1120, force: 4800, max: 28, grip: 2 },
+  compact: { label: 'Kite Compact', color: 0xf6c561, w: 1.65, d: 3.28, cabin: .67, mass: 690, force: 3400, max: 26, grip: 1.92 },
+};
+export type CarType = keyof typeof carTypes;
+export type DriveInput = { steer: number; throttle: number; handbrake: boolean };
+export const parked: DriveInput = { steer: 0, throttle: 0, handbrake: true };
+
+const cube = new THREE.BoxGeometry();
+const tire = new THREE.CylinderGeometry(.32, .32, .225, 12).rotateZ(Math.PI / 2);
+const rim = new THREE.CylinderGeometry(.16, .16, .235, 10).rotateZ(Math.PI / 2);
+const glass = new THREE.MeshLambertMaterial({ color: 0x345360 });
+const rubber = new THREE.MeshLambertMaterial({ color: 0x243039 });
+const alloy = new THREE.MeshLambertMaterial({ color: 0xb9bdbc });
+const headlamp = new THREE.MeshLambertMaterial({ color: 0xffe1a2, emissive: 0xffc75c, emissiveIntensity: .3 });
+const taillamp = new THREE.MeshLambertMaterial({ color: 0xc73d41, emissive: 0xc73d41, emissiveIntensity: .3 });
+const finishes = new Map<number, THREE.MeshLambertMaterial>();
+const box = (parent: THREE.Group, material: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) => {
+  const mesh = new THREE.Mesh(cube, material);
+  mesh.position.set(x, y, z);
+  mesh.scale.set(w, h, d);
+  parent.add(mesh);
+  return mesh;
+};
+
+export function carModel(type: CarType, color = carTypes[type].color) {
+  const { w, d, cabin } = carTypes[type];
+  const group = new THREE.Group();
+  let paint = finishes.get(color);
+  if (!paint) finishes.set(color, paint = new THREE.MeshLambertMaterial({ color }));
+  box(group, rubber, 0, -.14, 0, w * .94, .2, d * .99);
+  box(group, paint, 0, .05, 0, w, .36, d);
+  box(group, paint, 0, .23, d * .305, w * .95, .19, d * .36);
+  box(group, glass, 0, .31 + cabin * .31, -d * .09, w * .87, cabin * .73, d * (type === 'wagon' ? .61 : .46));
+  box(group, paint, 0, .33 + cabin * .68, -d * .1, w * .81, .105, d * (type === 'wagon' ? .58 : .38));
+  box(group, paint, 0, .31 + cabin * .27, -d * .115, w * .882, cabin * .57, .105);
+  box(group, alloy, 0, -.075, -d / 2, w * .8, .095, .09);
+  box(group, alloy, 0, -.075, d / 2, w * .82, .095, .09);
+  box(group, alloy, 0, .085, -d / 2, .33, .12, .026);
+  const wheels: THREE.Group[] = [];
+  for (const sign of [-1, 1]) {
+    box(group, headlamp, sign * w * .33, .18, d * .501, w * .235, .13, .041);
+    box(group, taillamp, sign * w * .34, .14, -d * .504, w * .24, .14, .047);
+    box(group, paint, sign * w * .48, .39, d * .13, .24, .135, .2);
+    for (const end of [1, -1]) {
+      const wheel = new THREE.Group();
+      wheel.position.set(sign * w * .47, -.25, end * d * .31);
+      wheel.add(new THREE.Mesh(tire, rubber), new THREE.Mesh(rim, alloy));
+      wheels.push(wheel);
+      group.add(wheel);
+    }
+  }
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(.7, 16),
+    new THREE.MeshBasicMaterial({ color: 0x192830, transparent: true, opacity: .26, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.scale.set(w, d * .83, 1);
+  return { group, wheels, shadow };
+}
+
+export class Vehicle {
+  readonly type: CarType;
+  readonly position = new THREE.Vector3();
+  readonly body: RAPIER.RigidBody;
+  readonly controller: RAPIER.DynamicRayCastVehicleController;
+  readonly model: ReturnType<typeof carModel>;
+  private readonly heading = new THREE.Vector3();
+  get label() { return carTypes[this.type].label; }
+  get speed() {
+    const v = this.body.linvel();
+    return Math.hypot(v.x, v.z);
+  }
+  yaw = 0;
+  private steering = 0;
+
+  constructor(type: CarType, world: RAPIER.World, scene: THREE.Scene, x: number, z: number, yaw: number) {
+    this.type = type;
+    const { w, d, mass } = carTypes[type];
+    this.yaw = yaw;
+    this.body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
+      .setTranslation(x, .61, z)
+      .setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
+      .setGravityScale(.46)
+      .setLinearDamping(.26)
+      .setAngularDamping(2.4)
+      .enabledRotations(false, true, false)
+      .setCcdEnabled(true));
+    world.createCollider(RAPIER.ColliderDesc.cuboid(w * .48, .23, d * .49).setMass(mass).setFriction(.3), this.body);
+    this.controller = world.createVehicleController(this.body);
+    this.controller.indexUpAxis = 1;
+    this.controller.setIndexForwardAxis = 2;
+    for (const side of [-1, 1]) for (const end of [1, -1]) {
+      this.controller.addWheel({ x: side * w * .47, y: .04, z: end * d * .31 }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, .34, .32);
+      const i = this.controller.numWheels() - 1;
+      this.controller.setWheelSuspensionStiffness(i, 33);
+      this.controller.setWheelSuspensionCompression(i, 4.6);
+      this.controller.setWheelSuspensionRelaxation(i, 5.6);
+      this.controller.setWheelMaxSuspensionTravel(i, .265);
+      this.controller.setWheelMaxSuspensionForce(i, 8500);
+    }
+    this.model = carModel(type);
+    scene.add(this.model.group, this.model.shadow);
+    this.sync();
+  }
+
+  step(input: DriveInput, dt: number) {
+    const { force, max, grip } = carTypes[this.type];
+    const { x, z } = this.body.linvel();
+    const q = this.body.rotation();
+    const yaw = Math.atan2(2 * q.y * q.w, 1 - 2 * q.y * q.y);
+    const speed = x * Math.sin(yaw) + z * Math.cos(yaw);
+    const decel = (input.throttle < 0 && speed > 1.4) || (input.throttle > 0 && speed < -1.4);
+    const reduced = speed * input.throttle > 0 ? 1 - Math.min(1, Math.abs(speed) / (input.throttle > 0 ? max : 8.5)) : 1;
+    const thrust = decel ? 0 : input.throttle * force * reduced * (input.throttle < 0 ? .55 : 1);
+    this.steering = THREE.MathUtils.damp(this.steering, -input.steer * (.56 / (1 + Math.abs(speed) * .038)), 9, dt);
+    for (let i = 0; i < 4; i++) {
+      const front = i % 2 === 0;
+      this.controller.setWheelSteering(i, front ? this.steering : 0);
+      this.controller.setWheelEngineForce(i, input.handbrake && !front ? 0 : thrust * (front ? .45 : .55));
+      this.controller.setWheelBrake(i, decel ? 115 : input.handbrake && !front ? 95 : input.throttle ? 0 : 1.8);
+      this.controller.setWheelFrictionSlip(i, input.handbrake && !front ? .44 : grip);
+      this.controller.setWheelSideFrictionStiffness(i, input.handbrake && !front ? .24 : 1);
+    }
+    this.controller.updateVehicle(dt, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC, undefined, collider => collider.parent()?.handle !== this.body.handle);
+  }
+
+  sync() {
+    const p = this.body.translation();
+    const q = this.body.rotation();
+    this.position.set(p.x, p.y, p.z);
+    this.yaw = Math.atan2(2 * q.y * q.w, 1 - 2 * q.y * q.y);
+    this.model.group.position.copy(this.position);
+    this.model.group.quaternion.set(q.x, q.y, q.z, q.w);
+    this.model.shadow.position.set(p.x, .103, p.z);
+    for (let i = 0; i < 4; i++) {
+      const wheel = this.model.wheels[i];
+      wheel.position.y = .04 - (this.controller.wheelSuspensionLength(i) ?? .34);
+      wheel.rotation.order = 'YXZ';
+      wheel.rotation.y = this.controller.wheelSteering(i) ?? 0;
+      wheel.rotation.x = this.controller.wheelRotation(i) ?? 0;
+    }
+  }
+
+  exit(physics: Physics) {
+    const side = carTypes[this.type].w / 2 + .82;
+    for (const sign of [-1, 1]) {
+      const p = new THREE.Vector3(this.position.x + sign * side * Math.cos(this.yaw), .18,
+        this.position.z - sign * side * Math.sin(this.yaw));
+      if (physics.exitIsClear(p, this.body)) return p;
+    }
+    return null;
+  }
+
+  forward() {
+    return this.heading.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+  }
+}
+
+export class ChaseCamera {
+  private readonly smooth = new THREE.Vector3();
+  private readonly target = new THREE.Vector3();
+  private readonly offset = new THREE.Vector3();
+  private readonly direction = new THREE.Vector3();
+  private ready = false;
+
+  reset() { this.ready = false; }
+
+  update(camera: THREE.PerspectiveCamera, car: Vehicle, physics: Physics, dt: number) {
+    this.target.copy(car.position);
+    this.target.y += .95;
+    this.offset.copy(car.forward()).multiplyScalar(-(6.1 + car.speed * .045));
+    this.offset.y = 2.65 + car.speed * .016;
+    this.offset.add(this.target);
+    if (!this.ready) {
+      this.ready = true;
+      this.smooth.copy(this.offset);
+    }
+    this.smooth.lerp(this.offset, 1 - Math.exp(-7 * dt));
+    this.direction.copy(this.smooth).sub(this.target);
+    const length = this.direction.length();
+    if (length > 0) this.direction.multiplyScalar(1 / length);
+    const distance = physics.cameraDistance(this.target, this.direction, length, car.body);
+    camera.position.copy(this.target).addScaledVector(this.direction, distance);
+    this.target.addScaledVector(car.forward(), 1.6 + car.speed * .045);
+    camera.lookAt(this.target);
+  }
+}

@@ -108,12 +108,22 @@ export class Player {
     this.physics.queueJump();
   }
 
+  setOnFoot(position: THREE.Vector3 | null, yaw = this.yaw) {
+    this.physics.setOnFoot(position);
+    this.avatar.group.visible = this.shadow.visible = position !== null;
+    this.vx = this.vz = 0;
+    if (position) {
+      this.yaw = this.facing = yaw;
+      this.readPosition();
+    }
+  }
+
   private readPosition() {
     const { x, y, z } = this.physics.translation();
     this.position.set(x, y - CAPSULE_BASE, z);
   }
 
-  update(dt: number, right: number, forward: number, running: boolean) {
+  update(dt: number, right: number, forward: number, running: boolean, beforeStep?: () => void) {
     const len = Math.hypot(right, forward) || 1;
     const pace = running ? 8.8 : 4.55;
     const wantX = (Math.cos(this.yaw) * right - Math.sin(this.yaw) * forward) * pace / len;
@@ -124,7 +134,7 @@ export class Player {
       const damping = this.physics.grounded ? 16 : 6;
       this.vx = THREE.MathUtils.damp(this.vx, wantX, damping, STEP);
       this.vz = THREE.MathUtils.damp(this.vz, wantZ, damping, STEP);
-      this.speed = this.physics.step(this.vx, this.vz);
+      this.speed = this.physics.step(this.vx, this.vz, beforeStep);
       this.accumulator -= STEP;
     }
     this.readPosition();

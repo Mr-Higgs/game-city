@@ -62,7 +62,27 @@ export class Physics {
     this.pendingJump = .14;
   }
 
-  step(vx: number, vz: number) {
+  setOnFoot(position: RAPIER.Vector | null) {
+    this.body.setEnabled(position !== null);
+    this.pendingJump = 0;
+    this.verticalSpeed = 0;
+    this.grounded = false;
+    if (position) this.body.setTranslation({ x: position.x, y: position.y + CAPSULE_BASE, z: position.z }, true);
+  }
+
+  exitIsClear(position: RAPIER.Vector, vehicle: RAPIER.RigidBody) {
+    return !this.world.intersectionWithShape(
+      { x: position.x, y: position.y + CAPSULE_BASE, z: position.z }, { x: 0, y: 0, z: 0, w: 1 },
+      this.capsule.shape, undefined, undefined, this.capsule, vehicle,
+    );
+  }
+
+  step(vx: number, vz: number, beforeStep?: () => void) {
+    beforeStep?.();
+    if (!this.body.isEnabled()) {
+      this.world.step();
+      return 0;
+    }
     this.pendingJump = Math.max(0, this.pendingJump - STEP);
     if (this.grounded && this.pendingJump > 0) {
       this.verticalSpeed = 7.7;
@@ -86,8 +106,8 @@ export class Physics {
     return Math.hypot(move.x, move.z) / STEP;
   }
 
-  cameraDistance(origin: RAPIER.Vector, direction: RAPIER.Vector, limit: number) {
-    const hit = this.world.castRay(new RAPIER.Ray(origin, direction), limit, true, undefined, undefined, this.capsule);
+  cameraDistance(origin: RAPIER.Vector, direction: RAPIER.Vector, limit: number, vehicle?: RAPIER.RigidBody) {
+    const hit = this.world.castRay(new RAPIER.Ray(origin, direction), limit, true, undefined, undefined, this.capsule, vehicle);
     return hit ? Math.max(.32, hit.timeOfImpact - .22) : limit;
   }
 }

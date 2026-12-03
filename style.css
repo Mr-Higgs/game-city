@@ -21,14 +21,14 @@ canvas:active { cursor: grabbing; }
   background: linear-gradient(180deg, #14232f57, transparent 28%, transparent 75%, #17293176);
 }
 
-.masthead, .location, .help, .clock {
+.masthead, .location, .help, .clock, .vehicle-info {
   position: absolute;
   z-index: 1;
   pointer-events: none;
   text-shadow: 0 2px 12px #162e3aab;
 }
 .masthead { top: 30px; left: 32px; }
-.eyebrow, .clock, .help, .zone {
+.eyebrow, .clock, .help, .zone, .vehicle-info {
   font-size: 11px;
   font-weight: 750;
   letter-spacing: .19em;
@@ -80,6 +80,15 @@ canvas:active { cursor: grabbing; }
   justify-content: flex-end;
 }
 .help span { white-space: nowrap; }
+.vehicle-info {
+  bottom: 72px;
+  right: 32px;
+  padding: 10px 13px;
+  border: 1px solid #fff2d27a;
+  border-radius: 5px;
+  background: #142c39d9;
+  font-variant-numeric: tabular-nums;
+}
 kbd {
   display: inline-block;
   min-width: 23px;

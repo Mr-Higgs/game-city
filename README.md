@@ -12,9 +12,10 @@ The production build lives in `dist/` and can be served by a static host. Open t
 
 | Control | Action |
 | --- | --- |
-| **WASD** | Walk, or move around in the aerial survey |
+| **WASD** | Walk; in a car, accelerate, brake/reverse and steer; move through the aerial survey |
 | **Shift** | Run |
-| **Space** | Jump |
+| **Space** | Jump on foot, handbrake in a car |
+| **F** | Enter a nearby car, or exit after slowing down |
 | **Mouse drag** or **Q / E** | Orbit the camera |
 | **V** | Switch between on-foot play and the aerial city survey |
 | **T** | Advance the local clock by four hours |
@@ -24,3 +25,7 @@ The production build lives in `dist/` and can be served by a static host. Open t
 `districts.ts` assigns districts and street names to grid coordinates. Adjust a district palette there; add or change architectural archetypes and block props in `city.ts`. Buildings and props use deterministic per-block seeds. The city streams 128-meter chunks around the active player or aerial survey camera, batches shared meshes per chunk, and hides close-up detail at a distance. `lighting.ts` maps the simulation clock to the sky, fog and sunlight. `physics.ts` manages streamed Rapier obstacle colliders and a fixed-step capsule controller. `player.ts` builds the avatar and animates it based on motion, translates camera-relative input, and positions the third-person camera. No external assets or backend are required.
 
 Run the deterministic map and movement checks with `npm test` (Node 22+).
+
+## Vehicles
+
+`vehicle.ts` defines the Quay Flash coupe, Saltline Wagon, and Kite Compact. Add a model spec to `carTypes` for its shape, mass, power, speed and grip; then spawn it alongside the other playable cars in `main.ts`. The chassis and tire forces are simulated by Rapier. The handbrake locks the rear wheels and reduces rear grip so the car can slide through a turn.
