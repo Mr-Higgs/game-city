@@ -123,8 +123,8 @@ function building(s: Stamps, district: District, x: number, z: number, w: number
     if (district === 'reef') {
       const accent = seed > .5 ? 0xec7d75 : 0x58a7a1;
       s.box(accent, x, h * .75, z, w + .28, .21, d + .28);
-      s.box(accent, x + w / 2 + .8, 2.8, z, 2, .28, d * .89);
-      s.box(trim, x + w / 2 + .81, 2.63, z, 1.96, .12, d * .89);
+      s.solid(accent, x + w / 2 + .8, 2.8, z, 2, .28, d * .89);
+      s.solid(trim, x + w / 2 + .81, 2.63, z, 1.96, .12, d * .89);
     }
   }
   const floors = Math.max(1, Math.floor((h - 1.3) / 3.35));
