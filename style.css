@@ -8,7 +8,8 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; overflow: hidden; }
-canvas { display: block; width: 100%; height: 100%; }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+canvas:active { cursor: grabbing; }
 [hidden] { display: none !important; }
 
 #app { position: relative; width: 100%; height: 100vh; height: 100dvh; }

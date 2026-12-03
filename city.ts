@@ -75,6 +75,7 @@ class Stamps {
 function palm(s: Stamps, x: number, z: number, h: number, turn: number) {
   s.box(0xa9aa80, x, .088, z, 2.55, .04, 2.55, true);
   s.add('trunk', 0x876f57, x, h * .47, z, .58, h * .94, .58);
+  s.solids.push({ x, y: h * .47, z, w: .52, h: h * .94, d: .52 });
   const colors = [0x398b69, 0x4a9b61, 0x65a36a];
   for (let i = 0; i < 6; i++) {
     const a = turn + i * Math.PI / 3;
@@ -85,12 +86,14 @@ function palm(s: Stamps, x: number, z: number, h: number, turn: number) {
 
 function tree(s: Stamps, x: number, z: number, h: number) {
   s.add('trunk', 0x796d51, x, h * .32, z, .55, h * .64, .55);
+  s.solids.push({ x, y: h * .32, z, w: .49, h: h * .64, d: .49 });
   s.add('round', 0x408884, x, h * .76, z, h * .95, h * .94, h * .91);
   s.add('round', 0x60a37c, x + h * .25, h * .94, z, h * .66, h * .7, h * .7);
 }
 
 function streetlight(s: Stamps, x: number, z: number, side: number) {
   s.box(0x58696b, x, 2.9, z, .17, 5.8, .17, true);
+  s.solids.push({ x, y: 2.9, z, w: .17, h: 5.8, d: .17 });
   s.box(0x58696b, x + side * .63, 5.58, z, 1.4, .17, .19, true);
   s.box(0xffd28b, x + side * 1.22, 5.48, z, .5, .11, .31, true, 'glow');
 }
@@ -99,6 +102,7 @@ function bench(s: Stamps, x: number, z: number) {
   for (const dz of [-.7, .7]) s.box(0x435b61, x, .26, z + dz, .52, .45, .12, true);
   s.box(0xa36f53, x, .53, z, .73, .13, 1.8, true);
   s.box(0xa36f53, x + .31, .84, z, .12, .36, 1.8, true);
+  s.solids.push({ x, y: .36, z, w: .73, h: .72, d: 1.8 });
 }
 
 function building(s: Stamps, district: District, x: number, z: number, w: number, d: number, h: number, tint: number, seed: number) {
@@ -174,9 +178,9 @@ function gridTile(s: Stamps, x: number, z: number) {
   if (x >= 448) return;
   const coast = x === 384;
   const lot = coast ? 25 : 50;
-  s.box(asphalt, x + 6, -.058, z + 32, 12, .12, TILE);
+  s.box(asphalt, x + 6, -.058, z + 38, 12, .12, 52);
   s.box(asphalt, x + (coast ? 18 : 32), -.058, z + 6, coast ? 36 : TILE, .12, 12);
-  s.box(concrete, x + 12 + lot / 2, -.03, z + 38, lot, .24, 52);
+  s.solid(concrete, x + 12 + lot / 2, -.03, z + 38, lot, .24, 52);
   const ground = district === 'ember' ? 0xa8a69a : district === 'reef' ? 0xe0c8a4 : grass;
   s.box(ground, x + 15 + (lot - 6) / 2, .035, z + 38, lot - 6, .12, 46);
   s.box(0xe0d5be, x + 12.17, .026, z + 38, .34, .14, 52);

@@ -8,8 +8,19 @@ npm run dev
 npm run build
 ```
 
-The production build lives in `dist/` and can be served by a static host. Open the game with a WebGL 2 browser, then use **WASD** to explore the city survey and **T** to advance the local clock by four hours.
+The production build lives in `dist/` and can be served by a static host. Open the game in a WebGL 2 browser on desktop.
+
+| Control | Action |
+| --- | --- |
+| **WASD** | Walk, or move around in the aerial survey |
+| **Shift** | Run |
+| **Space** | Jump |
+| **Mouse drag** or **Q / E** | Orbit the camera |
+| **V** | Switch between on-foot play and the aerial city survey |
+| **T** | Advance the local clock by four hours |
 
 ## City generation
 
-`districts.ts` assigns districts and street names to grid coordinates. Adjust a district palette there; add or change architectural archetypes and block props in `city.ts`. Buildings and props use deterministic per-block seeds. The city streams 128-meter chunks around the camera anchor, batches shared meshes per chunk, and hides close-up detail at a distance. `lighting.ts` maps the simulation clock to the sky, fog and sunlight. No network requests or external assets are needed after the game loads.
+`districts.ts` assigns districts and street names to grid coordinates. Adjust a district palette there; add or change architectural archetypes and block props in `city.ts`. Buildings and props use deterministic per-block seeds. The city streams 128-meter chunks around the active player or aerial survey camera, batches shared meshes per chunk, and hides close-up detail at a distance. `lighting.ts` maps the simulation clock to the sky, fog and sunlight. `physics.ts` manages streamed Rapier obstacle colliders and a fixed-step capsule controller. `player.ts` builds the avatar and animates it based on motion, translates camera-relative input, and positions the third-person camera. No external assets or backend are required.
+
+Run the deterministic map and movement checks with `npm test` (Node 22+).
