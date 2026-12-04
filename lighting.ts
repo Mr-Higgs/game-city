@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CascadeShadows } from './cascade-shadows';
 import { timeOfDay } from './districts';
+import type { Weather } from './weather';
 
 function buildEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -62,6 +63,9 @@ export class Lighting {
   private readonly nightZenith = new THREE.Color(0x050b18);
   private readonly dusk = new THREE.Color(0xf08c5c);
   private readonly duskZenith = new THREE.Color(0x3a4a78);
+  private readonly stormHorizon = new THREE.Color(0x657889);
+  private readonly stormZenith = new THREE.Color(0x283645);
+  private readonly fogBank = new THREE.Color(0x66778a);
   private readonly fog = new THREE.Fog(0x9ecde0, 128, 490);
   private readonly scene: THREE.Scene;
   private readonly sky = new THREE.Mesh(
@@ -77,6 +81,8 @@ export class Lighting {
         sunlight: { value: 1 },
         twilight: { value: 0 },
         uTime: { value: 0 },
+        storm: { value: 0 },
+        flash: { value: 0 },
       },
       vertexShader: `
         varying vec3 vDirection;
@@ -93,6 +99,8 @@ export class Lighting {
         uniform float sunlight;
         uniform float twilight;
         uniform float uTime;
+        uniform float storm;
+        uniform float flash;
 
         float hash(vec2 p) {
           p = fract(p * vec2(123.34, 456.21));
@@ -139,10 +147,10 @@ export class Lighting {
           float sunMask = smoothstep(0.0, 0.08, sunDir.y + 0.05);
           float aureole = pow(sunDot, 80.0) * 0.85;
           float disc = smoothstep(0.9992, 0.99975, sunDot) * 2.4;
-          color += sunColor * (aureole + disc) * sunMask;
+          color += sunColor * (aureole + disc) * sunMask * (1.0 - storm * .97);
 
           // Moon + subtle stars at night
-          float nightFactor = smoothstep(0.32, 0.0, sunlight);
+          float nightFactor = (1.0 - smoothstep(0.0, .32, sunlight)) * (1.0 - storm * .97);
           if (nightFactor > 0.01 && ray.y > 0.02) {
             vec3 moonDir = normalize(vec3(-sunDir.x, max(0.28, -sunDir.y), -sunDir.z));
             float moonDot = max(dot(ray, moonDir), 0.0);
@@ -159,7 +167,7 @@ export class Lighting {
             vec2 cloudUV = ray.xz / (ray.y + 0.14) * 1.15 + vec2(uTime * 0.006, -uTime * 0.003);
             float n1 = fbm(cloudUV);
             float n2 = fbm(cloudUV * 2.1 + vec2(4.2, -1.7));
-            float density = smoothstep(0.46, 0.78, n1 * 0.72 + n2 * 0.28);
+            float density = smoothstep(0.46 - storm * .24, 0.78 - storm * .18, n1 * 0.72 + n2 * 0.28);
             float fade = smoothstep(0.015, 0.16, ray.y) * (1.0 - smoothstep(0.58, 0.96, ray.y));
             float cloudMask = density * fade;
             // Light clouds from sun direction
@@ -169,8 +177,10 @@ export class Lighting {
             vec3 cloudNight = vec3(0.08, 0.12, 0.20);
             vec3 cloudCol = mix(cloudDark, cloudLit, clamp(n2 * 0.6 + silver * 0.5, 0.0, 1.0));
             cloudCol = mix(cloudNight, cloudCol, max(sunlight, twilight * 0.65));
-            color = mix(color, cloudCol, cloudMask * 0.68);
+            cloudCol = mix(cloudCol, horizon * (.34 + n2 * .55), storm);
+            color = mix(color, cloudCol, cloudMask * mix(.68, .96, storm));
           }
+          color += vec3(.65, .78, 1.0) * flash * (.42 + h * .65);
 
           gl_FragColor = vec4(color, 1.0);
           #include <colorspace_fragment>
@@ -198,21 +208,32 @@ export class Lighting {
     this.shadows.configure(cascades, shadowSize);
   }
 
-  update(hour: number, camera: THREE.Camera, seconds: number) {
+  update(hour: number, camera: THREE.Camera, seconds: number, weather: Weather, flashes: boolean) {
     const { phase, sunlight, twilight } = timeOfDay(hour);
     const brightness = Math.sqrt(sunlight);
+    const cloud = weather.storm;
+    const flash = flashes ? weather.flash : 0;
 
     this.horizon.copy(this.night).lerp(this.day, brightness).lerp(this.dusk, twilight * 0.72);
     this.zenith.copy(this.nightZenith).lerp(this.dayZenith, brightness).lerp(this.duskZenith, twilight * 0.5);
+    this.horizon.lerp(this.day, weather.haze * .27).lerp(this.stormHorizon, cloud * .8)
+      .lerp(this.fogBank, weather.fog * .45);
+    this.zenith.lerp(this.stormZenith, cloud * .89);
     this.fog.color.copy(this.horizon);
+    this.fog.near = 128 - 65 * weather.haze - 86 * cloud - 98 * weather.fog;
+    this.fog.far = 490 - 120 * weather.haze - 195 * cloud - 300 * weather.fog;
+    this.fog.near = Math.max(12, this.fog.near);
+    this.fog.far = Math.max(120, this.fog.far);
 
     this.sky.position.copy(camera.position);
     const uniforms = this.sky.material.uniforms;
     uniforms.horizon.value.copy(this.horizon);
     uniforms.zenith.value.copy(this.zenith);
-    uniforms.sunlight.value = sunlight;
-    uniforms.twilight.value = twilight;
+    uniforms.sunlight.value = sunlight * (1 - cloud * .8);
+    uniforms.twilight.value = twilight * (1 - cloud * .78);
     uniforms.uTime.value = seconds;
+    uniforms.storm.value = cloud;
+    uniforms.flash.value = flash;
 
     const angle = ((phase - 6) * Math.PI) / 12;
     const rawY = Math.sin(angle);
@@ -228,14 +249,14 @@ export class Lighting {
       this.lightDirection.set(Math.cos(angle) * .88, Math.max(.28, -rawY), -.52).normalize();
       this.lightColor.setHex(0x7fa2d8);
     }
-    this.lightIntensity = 0.22 + brightness * 2.55;
+    this.lightIntensity = (0.22 + brightness * 2.55) * (1 - cloud * .82);
 
-    this.fill.intensity = 0.42 + brightness * 0.78;
+    this.fill.intensity = (0.42 + brightness * 0.78) * (1 - cloud * .38) + flash * 1.7;
     this.fill.color.setHex(0x5274ad).lerp(this.dayFill, brightness);
     this.fill.groundColor.copy(this.nightGround).lerp(this.dayGround, brightness);
 
-    this.bounce.intensity = 0.1 + brightness * 0.32;
-    this.scene.environmentIntensity = 0.2 + brightness * 0.65 + twilight * 0.12;
+    this.bounce.intensity = (0.1 + brightness * 0.32) * (1 - cloud * .48);
+    this.scene.environmentIntensity = (0.2 + brightness * 0.65 + twilight * 0.12) * (1 - cloud * .25);
 
     return sunlight;
   }
@@ -247,4 +268,7 @@ export class Lighting {
   get fogColor() {
     return this.fog.color;
   }
+
+  get fogNear() { return this.fog.near; }
+  get fogFar() { return this.fog.far; }
 }

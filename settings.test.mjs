@@ -69,3 +69,14 @@ test('grading blends through dawn, noon, golden hour and back into night', () =>
   assert.deepEqual(gradeAt(9), { from: 1, to: 2, mix: .5 });
   assert.deepEqual(gradeAt(24), gradeAt(0));
 });
+
+test('High defaults to wet-road reflections and persists weather and ambience options', () => {
+  const settings = new Settings();
+  assert.equal(qualityLevels.high.reflections, 'wet');
+  assert.equal(settings.effect('reflections'), 'low');
+  assert.equal(settings.keys.weather, 'KeyY');
+  settings.restore('{"weatherEffects":false,"ambience":false,"keys":{"weather":"KeyU"}}');
+  assert.equal(settings.weatherEffects, false);
+  assert.equal(settings.ambience, false);
+  assert.equal(settings.keys.weather, 'KeyU');
+});

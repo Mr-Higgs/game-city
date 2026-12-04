@@ -9,6 +9,7 @@ export const fullscreenVertex = /* glsl */`
 export const geometryEffects = /* glsl */`
   varying vec2 vUv;
   uniform sampler2D beauty, aoMap, glossyMask;
+  uniform bool reflectionsActive;
   uniform highp sampler2D sceneDepth;
   uniform mat4 projection, inverseProjection, cameraWorld;
   uniform vec2 aoPixel;
@@ -34,7 +35,7 @@ export const geometryEffects = /* glsl */`
   #if REFLECTION_STEPS > 0
   vec4 reflection(vec3 origin) {
     vec4 mask = texture2D(glossyMask, vUv);
-    if (mask.a < .5 || origin.z < -110.0) return vec4(0.0);
+    if (mask.a <= .01 || origin.z < -110.0) return vec4(0.0);
     vec3 normal = normalize(mask.xyz * 2.0 - 1.0);
     vec3 ray = reflect(normalize(origin), normal);
     float fresnel = 0.16 + 0.44 * pow(1.0 - max(0.0, dot(normal, normalize(-origin))), 4.0);
@@ -53,7 +54,7 @@ export const geometryEffects = /* glsl */`
       float gap = viewPosition(uv, d).z - pos.z;
       if (i > 0 && d < 1.0 && previousGap <= 0.0 && gap >= 0.0 && gap < stride * 1.6) {
         float confidence = smoothstep(0.0, .085, min(edge.x, edge.y));
-        return vec4(texture2D(beauty, uv).rgb, fresnel * confidence);
+        return vec4(texture2D(beauty, uv).rgb, fresnel * confidence * mask.a);
       }
       previousGap = gap;
     }
@@ -67,8 +68,10 @@ export const geometryEffects = /* glsl */`
       vec3 pos = viewPosition(vUv, depth);
       if (aoStrength > 0.0) color *= occlusion(pos.z);
       #if REFLECTION_STEPS > 0
-        vec4 specular = reflection(pos);
-        color = mix(color, specular.rgb, specular.a);
+        if (reflectionsActive) {
+          vec4 specular = reflection(pos);
+          color = mix(color, specular.rgb, specular.a);
+        }
       #endif
       if (fog > 0.0) {
         float distance = length(pos);

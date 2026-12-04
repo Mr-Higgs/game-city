@@ -19,12 +19,14 @@ import {
   wallTextures,
   woodTextures,
 } from './textures.ts';
+import { duskLights } from './weather.ts';
 
 type Shape = 'box' | 'trunk' | 'leaf' | 'round' | 'peak' | 'sign' | 'pool' | 'face' | 'cover' | 'tank';
 export type Surface =
   | 'solid'
   | 'glass'
   | 'glow'
+  | 'neon'
   | 'asphalt'
   | 'concrete'
   | 'sand'
@@ -118,7 +120,7 @@ const sand = 0xebd3a4;
 const paint = 0xece2c9;
 const grass = 0x6f9162;
 
-const nonCastingSurfaces = new Set<Surface>(['asphalt', 'sand', 'grass', 'pool', 'road', 'pavers', 'paint', 'iron']);
+const nonCastingSurfaces = new Set<Surface>(['asphalt', 'sand', 'grass', 'pool', 'road', 'pavers', 'paint', 'iron', 'neon']);
 
 function rng(x: number, z: number) {
   let n = (Math.imul(x, 374761393) ^ Math.imul(z, 668265263)) >>> 0;
@@ -326,6 +328,10 @@ function building(s: Stamps, district: District, x: number, z: number, w: number
     s.add('face', tint, cx, wallY, cz, width, wallH, 1 + seed * 4, false, turn, 0, district);
     if (groundFloor) {
       s.add('face', trim, cx, .09 + groundFloor / 2, cz, width, groundFloor, 1 + seed * 4, false, turn, 0, 'lobby');
+      if (seed > .35) {
+        s.add('face', seed < .63 ? 0xff45ad : 0x46e7ff,
+          cx + Math.sin(turn) * .055, 2.96, cz + Math.cos(turn) * .055, width * .67, .09, 1, false, turn, 0, 'neon');
+      }
     }
   }
 
@@ -500,9 +506,13 @@ export type SkyState = {
   horizon: THREE.Color;
   zenith: THREE.Color;
   fogColor: THREE.Color;
+  fogNear: number;
+  fogFar: number;
 };
 
-function wallMaterial(style: District | 'lobby') {
+type ClockLook = { hour: number; day: number; wetness: number };
+
+function wallMaterial(style: District | 'lobby', windows: { value: number }, nightSeed: { value: number }) {
   const maps = wallTextures(style);
   const material = new THREE.MeshStandardMaterial({
     name: style,
@@ -517,8 +527,10 @@ function wallMaterial(style: District | 'lobby') {
     shadowSide: THREE.FrontSide,
   });
   material.onBeforeCompile = shader => {
+    shader.uniforms.duskWindowLights = windows;
+    shader.uniforms.windowNight = nightSeed;
     shader.uniforms.baySize = { value: new THREE.Vector2(style === 'lobby' ? 3.2 : style === 'lago' ? 3.9 : 2.65, style === 'lobby' ? 3.2 : style === 'lago' ? 4.8 : 3.35) };
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 baySize;')
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 baySize;\nvarying vec4 vWindowKey;')
       .replace('#include <uv_vertex>', `
         #include <uv_vertex>
         #ifdef USE_INSTANCING
@@ -526,6 +538,7 @@ function wallMaterial(style: District | 'lobby') {
           float phase = floor(length(instanceMatrix[2].xyz) * 7.0);
           vec2 bays = max(vec2(1.0), floor(meters / baySize + 0.5));
           vec2 atlas = 0.25 * (uv * bays + vec2(phase, floor(phase * 0.71)));
+          vWindowKey = vec4(atlas, instanceMatrix[3].xz + vec2(phase, instanceMatrix[3].y));
           #ifdef USE_MAP
             vMapUv = atlas;
           #endif
@@ -541,6 +554,15 @@ function wallMaterial(style: District | 'lobby') {
         #endif
       `);
     shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec4 vWindowKey;\nuniform float duskWindowLights, windowNight;')
+      .replace('#include <emissivemap_fragment>', `
+        #include <emissivemap_fragment>
+        #ifdef USE_EMISSIVEMAP
+          vec2 pane = floor(vWindowKey.xy * 4.0) + vWindowKey.zw * 3.17 + windowNight;
+          float occupancy = fract(sin(dot(pane, vec2(12.9898, 78.233))) * 43758.5453);
+          totalEmissiveRadiance *= step(.18, occupancy) * smoothstep(occupancy * .47, occupancy * .47 + .28, duskWindowLights);
+        #endif
+      `)
       .replace('#include <color_fragment>', '')
       .replace('#include <roughnessmap_fragment>', `
         #include <roughnessmap_fragment>
@@ -560,7 +582,7 @@ function wallMaterial(style: District | 'lobby') {
   return material;
 }
 
-function streetMaterial(kind: 'road' | 'pavers' | 'paint' | 'iron', period?: number) {
+function streetMaterial(kind: 'road' | 'pavers' | 'paint' | 'iron', period?: number, wetness?: { value: number }) {
   const maps = streetTextures(kind);
   const material = new THREE.MeshStandardMaterial({
     name: kind,
@@ -571,6 +593,7 @@ function streetMaterial(kind: 'road' | 'pavers' | 'paint' | 'iron', period?: num
     normalScale: new THREE.Vector2(.7, .7),
   });
   if (period !== undefined) {
+    material.customProgramCacheKey = () => `street:${kind}:${period}:${wetness ? 'wet' : 'dry'}`;
     material.onBeforeCompile = shader => {
       shader.uniforms.surfacePeriod = { value: period };
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float surfacePeriod;')
@@ -590,6 +613,31 @@ function streetMaterial(kind: 'road' | 'pavers' | 'paint' | 'iron', period?: num
             #endif
           #endif
         `);
+      if (wetness) {
+        shader.uniforms.roadWetness = wetness;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec2 vWetRoad;')
+          .replace('vec2 surfaceUv =', 'vWetRoad = p.xz; vec2 surfaceUv =');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec2 vWetRoad;\nuniform float roadWetness;')
+          .replace('#include <roughnessmap_fragment>', `
+            #include <roughnessmap_fragment>
+            float puddles = 0.0;
+            if (roadWetness > .01) {
+              vec2 wetCell = vWetRoad * vec2(.63, .9);
+              float basin = .50 + .22 * sin(wetCell.x + 1.5 * cos(wetCell.y))
+                + .19 * sin(wetCell.y * .83 + wetCell.x * .43) + .09 * sin(wetCell.x * 3.1 - wetCell.y * 2.6);
+              puddles = smoothstep(.68, .77, basin + (roadWetness - 1.0) * .56) * roadWetness;
+              diffuseColor.rgb *= 1.0 - .28 * roadWetness - .24 * puddles;
+              roughnessFactor = mix(roughnessFactor, .21, roadWetness * .73);
+              roughnessFactor = mix(roughnessFactor, .045, puddles);
+            }
+          `)
+          .replace('#include <metalnessmap_fragment>', `
+            #include <metalnessmap_fragment>
+            metalnessFactor = mix(metalnessFactor, .52, puddles);
+          `);
+      }
     };
   }
   return material;
@@ -600,13 +648,17 @@ export class City {
   private readonly chunks = new Map<string, ChunkData>();
   private readonly materials: Record<Surface, THREE.Material>;
   private readonly glassMat: THREE.MeshPhysicalMaterial;
+  private readonly windows = { value: 0 };
+  private readonly nightSeed = { value: 0 };
+  private readonly wetness = { value: 0 };
   private readonly wallMaterials = {
-    prism: wallMaterial('prism'),
-    reef: wallMaterial('reef'),
-    ember: wallMaterial('ember'),
-    lago: wallMaterial('lago'),
-    lobby: wallMaterial('lobby'),
+    prism: wallMaterial('prism', this.windows, this.nightSeed),
+    reef: wallMaterial('reef', this.windows, this.nightSeed),
+    ember: wallMaterial('ember', this.windows, this.nightSeed),
+    lago: wallMaterial('lago', this.windows, this.nightSeed),
+    lobby: wallMaterial('lobby', this.windows, this.nightSeed),
   };
+  private readonly neonMat = new THREE.MeshBasicMaterial();
   private readonly glowMat: THREE.MeshStandardMaterial;
   private readonly poolMat: THREE.MeshBasicMaterial;
   private readonly ocean: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
@@ -732,9 +784,10 @@ export class City {
       }),
       glass: this.glassMat,
       glow: this.glowMat,
+      neon: this.neonMat,
       pool: this.poolMat,
       ...this.wallMaterials,
-      road: streetMaterial('road', 9.8),
+      road: streetMaterial('road', 9.8, this.wetness),
       pavers: streetMaterial('pavers', 3.2),
       paint: streetMaterial('paint', 2.8),
       iron: streetMaterial('iron'),
@@ -760,6 +813,7 @@ export class City {
           uHorizon: { value: new THREE.Color(0x9ecde0) },
           uZenith: { value: new THREE.Color(0x1e66a6) },
           uFogColor: { value: new THREE.Color(0x9ecde0) },
+          uFogRange: { value: new THREE.Vector2(128, 490) },
         },
         vertexShader: `
           varying vec3 vWorld;
@@ -777,6 +831,7 @@ export class City {
           uniform vec3 uHorizon;
           uniform vec3 uZenith;
           uniform vec3 uFogColor;
+          uniform vec2 uFogRange;
 
           float waveHeight(vec2 p, float t) {
             float w = 0.0;
@@ -834,7 +889,7 @@ export class City {
             color = mix(color, foamCol, clamp(foamLine * 0.52 + shoreWash * 0.75, 0.0, 0.82));
 
             // Seamless atmospheric distance fog
-            float fogFactor = smoothstep(128.0, 490.0, dist);
+            float fogFactor = smoothstep(uFogRange.x, uFogRange.y, dist);
             color = mix(color, uFogColor, fogFactor);
 
             gl_FragColor = vec4(color, 1.0);
@@ -848,7 +903,7 @@ export class City {
     this.group.add(base, this.ocean);
   }
 
-  update(x: number, z: number, seconds: number, sunlight: number, sky?: SkyState) {
+  update(x: number, z: number, seconds: number, sunlight: number, sky?: SkyState, clock?: ClockLook) {
     const uniforms = this.ocean.material.uniforms;
     uniforms.uTime.value = seconds;
     uniforms.uLight.value = 0.16 + sunlight * 0.84;
@@ -858,9 +913,14 @@ export class City {
       uniforms.uHorizon.value.copy(sky.horizon);
       uniforms.uZenith.value.copy(sky.zenith);
       uniforms.uFogColor.value.copy(sky.fogColor);
+      uniforms.uFogRange.value.set(sky.fogNear, sky.fogFar);
     }
 
-    const night = Math.max(0, 1 - sunlight * 1.45);
+    const night = clock ? duskLights(clock.hour) : Math.max(0, 1 - sunlight * 1.45);
+    this.windows.value = night;
+    this.nightSeed.value = clock ? clock.day - Number(clock.hour < 12) : 0;
+    this.wetness.value = clock?.wetness ?? 0;
+    this.neonMat.color.setScalar(.045 + night * 2.7);
     this.glassMat.emissiveIntensity = night * 1.15;
     for (const wall of Object.values(this.wallMaterials)) wall.emissiveIntensity = night * 1.38;
     this.glowMat.emissiveIntensity = 0.15 + night * 2.4;

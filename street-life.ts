@@ -28,10 +28,23 @@ export class StreetLife {
   private next = 0;
   private readonly spawnPoint = { x: 0, z: 0 };
   private readonly turnSample = { x: 0, z: 0 };
+  private trafficCap = 12;
+  private crowdCap = 14;
 
   constructor(scene: THREE.Scene, world: RAPIER.World) {
     this.scene = scene;
     this.world = world;
+  }
+
+  setDensity(traffic: number, crowd: number) {
+    this.trafficCap = traffic;
+    this.crowdCap = crowd;
+  }
+
+  eachAudibleCar(visit: (x: number, y: number, z: number, speed: number, yaw: number) => void) {
+    for (const { agent, model } of this.autos) {
+      visit(agent.position.x, model.group.position.y, agent.position.z, agent.speed, agent.yaw);
+    }
   }
 
   private spawnCar(lane: Lane, progress: number) {
@@ -72,10 +85,12 @@ export class StreetLife {
 
   private populate(focus: Point, cars: readonly Vehicle[]) {
     for (let i = this.autos.length - 1; i >= 0; i--) {
-      if (separation(this.autos[i].agent.position, focus) > 162 ** 2) this.removeCar(i);
+      const distance = separation(this.autos[i].agent.position, focus);
+      if (distance > 162 ** 2 || (this.autos.length > this.trafficCap && distance > 62 ** 2)) this.removeCar(i);
     }
     for (let i = this.walkers.length - 1; i >= 0; i--) {
-      if (separation(this.walkers[i].position, focus) < 105 ** 2) continue;
+      const distance = separation(this.walkers[i].position, focus);
+      if (distance < 105 ** 2 && (this.walkers.length <= this.crowdCap || distance < 40 ** 2)) continue;
       const [walker] = this.walkers.splice(i, 1);
       this.scene.remove(walker.avatar.group);
       walker.avatar.dispose();
@@ -91,7 +106,7 @@ export class StreetLife {
     if (fresh) options.sort((a, b) => a.distance - b.distance);
     const sequence = fresh ? options : options.slice(this.next % (options.length || 1)).concat(options.slice(0, this.next % (options.length || 1)));
     for (const { lane } of sequence) {
-      if (this.autos.length >= 12) break;
+      if (this.autos.length >= this.trafficCap) break;
       const progress = STOP_LINE + 6 + (this.next * 7 % 30);
       const point = lanePoint(lane, progress, this.spawnPoint);
       if (separation(point, focus) < (fresh ? 12 : 48) ** 2) continue;
@@ -102,14 +117,14 @@ export class StreetLife {
 
     const row = Math.floor(focus.z / TILE) * TILE;
     if (focus.x > 345) for (const offset of [-48, -26, -11, 3, 20, 41, 65]) {
-      if (this.walkers.length >= 10) break;
+      if (this.walkers.length >= Math.min(10, this.crowdCap)) break;
       const z = row + offset;
       if (Math.abs(z) > CITY_EDGE - 16 || this.walkers.some(w => separation(w.position, { x: 427.1, z }) < 10 ** 2)) continue;
       this.spawnPedestrian(427.1 + (this.next % 3 - 1) * .83, z, 'z', Math.max(-CITY_EDGE + 4, z - 17), Math.min(CITY_EDGE - 4, z + 17));
     }
     const col = Math.min(384, Math.floor(focus.x / TILE) * TILE);
     for (const dx of [-64, 0, 64]) for (const dz of [-64, 0, 64]) {
-      if (this.walkers.length >= 14) break;
+      if (this.walkers.length >= this.crowdCap) break;
       const x = col + dx + 14.4;
       const z = row + dz + 26 + this.next % 21;
       if (x < -CITY_EDGE || x > 401 || z < -CITY_EDGE || z > CITY_EDGE - 15) continue;
