@@ -55,6 +55,13 @@ export class GlossyMask {
           const instance = new THREE.InstancedMesh(mesh.geometry, this.mask, 0);
           instance.instanceMatrix = mesh.instanceMatrix;
           instance.boundingSphere = mesh.boundingSphere;
+          const dispose = () => {
+            mesh.removeEventListener('dispose', dispose);
+            instance.removeFromParent();
+            instance.dispose();
+            this.proxies.delete(mesh);
+          };
+          mesh.addEventListener('dispose', dispose);
           proxy = instance;
         } else proxy = new THREE.Mesh(mesh.geometry, this.mask);
         proxy.matrixAutoUpdate = false;
