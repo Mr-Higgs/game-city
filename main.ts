@@ -122,13 +122,15 @@ async function start() {
   const camera = new THREE.PerspectiveCamera(54, 1, .2, 1300);
   const rendering = await (async () => {
     if (rendererChoice(location.search) === 'webgpu') {
-      const [{ WebGPURenderer }, { nodeSceneLighting }, { NodeRenderPipeline }] = await Promise.all([
+      const [{ WebGPURenderer }, { nodeSceneLighting }, { NodeRenderPipeline }, { releaseDisposedInstances }] = await Promise.all([
         import('three/webgpu'), import('./node-scene'), import('./node-render-pipeline'),
+        import('./node-render-resources'),
       ]);
       const renderer = new WebGPURenderer({ powerPreference: 'high-performance' });
       await renderer.init();
       const webgpu = renderer.coordinateSystem === THREE.WebGPUCoordinateSystem;
       if (webgpu || canRenderHalfFloat(renderer.getContext() as WebGL2RenderingContext)) {
+        releaseDisposedInstances(renderer);
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFShadowMap;
         return {
