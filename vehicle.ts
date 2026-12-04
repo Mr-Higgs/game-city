@@ -189,6 +189,7 @@ export class ChaseCamera {
   private manualPitch = 0;
   private orbitYaw = 0;
   private orbitPitch = 0;
+  private bank = 0;
 
   constructor(rig = { height: .95, distance: 6.1, rise: 2.65, lead: 1.6 }) {
     this.rig = rig;
@@ -196,7 +197,7 @@ export class ChaseCamera {
 
   reset() {
     this.ready = false;
-    this.manualYaw = this.manualPitch = this.orbitYaw = this.orbitPitch = 0;
+    this.manualYaw = this.manualPitch = this.orbitYaw = this.orbitPitch = this.bank = 0;
   }
   look(dx: number, dy: number) {
     this.manualYaw = THREE.MathUtils.clamp(this.manualYaw - dx, -Math.PI, Math.PI);
@@ -204,7 +205,7 @@ export class ChaseCamera {
   }
 
   update(camera: THREE.PerspectiveCamera, vehicle: Pick<Vehicle, 'position' | 'yaw' | 'speed' | 'body'>, physics: Physics, dt: number,
-    look?: { turn: number; dragging: boolean; behind: boolean }) {
+    look?: { turn: number; dragging: boolean; behind: boolean; bank?: number }) {
     this.target.copy(vehicle.position);
     this.target.y += this.rig.height;
     if (!this.ready) {
@@ -239,5 +240,7 @@ export class ChaseCamera {
     this.target.x += sin * lead;
     this.target.z += cos * lead;
     camera.lookAt(this.target);
+    this.bank = THREE.MathUtils.damp(this.bank, (look?.bank ?? 0) * .3, 5, dt);
+    if (this.bank) camera.rotateZ(-this.bank);
   }
 }

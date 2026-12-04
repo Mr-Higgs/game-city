@@ -57,7 +57,7 @@ app.innerHTML = `
       <span class="in-vehicle" hidden><kbd data-keys="jump"></kbd> <span class="brake-label">Handbrake</span></span>
       <span class="look-behind" hidden><kbd data-keys="lookBehind"></kbd> Look back</span>
       <span class="in-flight" hidden><kbd data-keys="forward back"></kbd> Pitch</span>
-      <span class="in-flight" hidden><kbd data-keys="left right"></kbd> Yaw</span>
+      <span class="in-flight" hidden><kbd data-keys="left right"></kbd> Bank / turn</span>
       <span class="in-flight" hidden><kbd data-keys="jump run"></kbd> Climb / descend</span>
       <span class="vehicle-key"><kbd data-keys="vehicle"></kbd> Vehicle</span>
       <span><kbd data-keys="jobs"></kbd> Jobs</span>
@@ -125,7 +125,7 @@ async function start() {
   const chase = new ChaseCamera();
   const helicopters = helipads.map(pad => new Helicopter(physics.world, scene, pad));
   const flightCamera = new ChaseCamera({ height: 1.02, distance: 12.5, rise: 5.6, lead: 4.3 });
-  const flight: FlightInput = { yaw: 0, pitch: 0, collective: 0 };
+  const flight: FlightInput = { bank: 0, pitch: 0, collective: 0 };
   const drive: DriveInput = { steer: 0, throttle: 0, handbrake: false };
   const streetLife = new StreetLife(scene, physics.world);
   const heat = new Heat();
@@ -472,7 +472,7 @@ async function start() {
       drive.steer = heat.respawn ? 0 : right;
       drive.throttle = heat.respawn ? 0 : forward;
       drive.handbrake = !!heat.respawn || held('jump');
-      flight.yaw = drive.steer;
+      flight.bank = drive.steer;
       flight.pitch = drive.throttle;
       flight.collective = heat.respawn ? 0 : Number(held('jump')) - Number(held('run'));
       const turn = Number(held('lookRight')) - Number(held('lookLeft'));
@@ -482,6 +482,7 @@ async function start() {
       for (const helicopter of helicopters) helicopter.sync(delta, helicopter === activeVehicle);
       if (activeVehicle) vehicleCamera(activeVehicle).update(camera, activeVehicle, physics, delta, {
         turn, dragging: pointer !== -1, behind: !(activeVehicle instanceof Helicopter) && held('lookBehind'),
+        bank: activeVehicle instanceof Helicopter ? activeVehicle.bank : 0,
       });
       else {
         player.camera(camera);

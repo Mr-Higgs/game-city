@@ -21,7 +21,7 @@ Choose **Play** to start. Settings are available from the title screen or pause 
 | **Space** | Jump on foot, handbrake in a car, brake in a boat |
 | **F** | Enter a nearby vehicle; slow the car, return the boat to the pier, or land the helicopter to exit |
 | **W / S** | In a helicopter, pitch forward / back |
-| **A / D** | In a helicopter, turn left / right |
+| **A / D** | In a helicopter, bank to turn left / right; pivot when hovering |
 | **Space / Shift** | In a helicopter, climb / descend; release to hover |
 | **M** | Open the jobs board |
 | **J** | Accept the selected job at its world marker |

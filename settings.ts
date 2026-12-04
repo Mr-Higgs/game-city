@@ -1,6 +1,6 @@
 export const actions = {
   forward: ['Forward / accelerate / pitch forward', 'KeyW'], back: ['Back / brake / pitch back', 'KeyS'],
-  left: ['Left / steer or yaw left', 'KeyA'], right: ['Right / steer or yaw right', 'KeyD'],
+  left: ['Left / steer or bank left', 'KeyA'], right: ['Right / steer or bank right', 'KeyD'],
   run: ['Run / descend', 'ShiftLeft'], jump: ['Jump / vehicle brake / climb', 'Space'],
   lookLeft: ['Look left', 'KeyQ'], lookRight: ['Look right', 'KeyE'],
   lookBehind: ['Look back in vehicle', 'KeyC'],
