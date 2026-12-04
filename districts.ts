@@ -41,6 +41,10 @@ export function streetAt(x: number, z: number): string {
     : streets[Math.min(streets.length - 1, Math.max(0, row))];
 }
 
+export function northUpBearing(x: number, z: number) {
+  return Math.atan2(x, -z);
+}
+
 export function chunkWindow(x: number, z: number, radius = 2): [number, number][] {
   const col = Math.floor(x / CHUNK);
   const row = Math.floor(z / CHUNK);

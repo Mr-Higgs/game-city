@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CITY_EDGE, COAST, TILE, districtAt, districts } from './districts';
+import { CITY_EDGE, COAST, TILE, districtAt, districts, northUpBearing } from './districts';
 import type { Point } from './lanes';
 import { distanceTo, type MissionBook } from './missions';
 
@@ -64,7 +64,7 @@ export class Wayfinding {
     return canvas;
   }
 
-  update(book: MissionBook, position: Point, heading: number, seconds: number, canStart: boolean, patrols: readonly Point[]) {
+  update(book: MissionBook, position: Point, forward: Point, seconds: number, canStart: boolean, patrols: readonly Point[]) {
     const target = book.target;
     this.marker.visible = !!target;
     if (target) {
@@ -109,7 +109,7 @@ export class Wayfinding {
     }
     ctx.save();
     ctx.translate(middle, middle);
-    ctx.rotate(heading);
+    ctx.rotate(northUpBearing(forward.x, forward.z));
     ctx.fillStyle = '#fff5dd';
     ctx.strokeStyle = '#243039';
     ctx.lineWidth = 2;
