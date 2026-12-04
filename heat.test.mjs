@@ -2,6 +2,19 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { Heat, patrolPursuitSpeed, recklessSpeed } from './heat.ts';
 
+test('pedestrian hits raise wanted heat, with a higher penalty if seen by a patrol', () => {
+  const reported = new Heat();
+  reported.reportPedestrianHit(false);
+  assert.equal(reported.stars, 1);
+  assert.equal(reported.reason, 'Pedestrian hit');
+  const witnessed = new Heat();
+  witnessed.reportPedestrianHit(true);
+  assert.equal(witnessed.stars, 2);
+  witnessed.respawn = 1;
+  witnessed.reportPedestrianHit(true);
+  assert.equal(witnessed.stars, 2);
+});
+
 test('vehicle collisions and reckless driving raise heat to at most five stars', () => {
   const heat = new Heat();
   heat.step(.1, 9, 9, false, false, false);

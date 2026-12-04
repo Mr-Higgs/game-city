@@ -136,6 +136,7 @@ async function start() {
   const vehicleCamera = (vehicle: Ride) => vehicle instanceof Helicopter ? flightCamera : chase;
   const canBoard = (vehicle: Ride) => vehicle.position.distanceToSquared(player.position) < 8.3 ** 2
     && (vehicle instanceof Helicopter ? vehicle.landed : vehicle instanceof Boat ? vehicle.canBoard(player.position) : true);
+  const onPedestrianHit = (point: { x: number; z: number }) => heat.reportPedestrianHit(police.detection(point).seen);
   const stepVehicles = () => {
     const dt = physics.world.timestep;
     const focus = playerFocus();
@@ -145,6 +146,7 @@ async function start() {
     for (const helicopter of helicopters) helicopter.step(helicopter === activeVehicle ? flight : null, dt);
     police.step(dt, focus, heat.respawn ? 0 : heat.stars, activeCar);
     streetLife.step(dt, focus, cars, police.traffic, activeVehicle === null);
+    if (activeCar && !heat.respawn) streetLife.hitPedestrians(activeCar, onPedestrianHit);
   };
   app.prepend(renderer.domElement);
 
