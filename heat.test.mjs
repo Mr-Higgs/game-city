@@ -69,3 +69,20 @@ test('detention progress fills toward arrest and drains when the player moves', 
   heat.step(2.4, 0, 0, false, false, false);
   assert.equal(heat.arrestProgress, 0);
 });
+
+test('two-star heat decays through one star only after staying out of patrol sight', () => {
+  const heat = new Heat();
+  heat.raise(32, 'Harbor patrol alerted');
+  heat.step(5, 8.8, 0, false, false, false, false);
+  assert.equal(heat.stars, 2);
+  heat.step(1, 8.8, 0, false, true, false, false);
+  heat.step(6, 8.8, 0, false, false, false, false);
+  assert.equal(heat.points, 32);
+  heat.step(2, 8.8, 0, false, false, false, false);
+  assert.equal(heat.stars, 1);
+  assert.equal(heat.status, 'Laying low');
+  heat.step(5, 8.8, 0, false, false, false, false);
+  assert.equal(heat.stars, 0);
+  assert.equal(heat.status, 'Clear');
+  assert.equal(heat.respawn, 0);
+});

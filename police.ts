@@ -77,6 +77,7 @@ export class Police {
       this.cooldown = 2.5;
       this.spawn(focus);
     }
+    const pursuitSpeed = !car && stars <= 2 ? 6.5 : 19 + stars * 1.55;
     for (const patrol of this.patrols) {
       const { position } = patrol;
       if (this.clear(position, focus, 1.1, 100, car?.body)) this.target.set(focus.x, .57, focus.z);
@@ -98,7 +99,7 @@ export class Police {
       const error = Math.atan2(Math.sin(desired - patrol.heading), Math.cos(desired - patrol.heading));
       patrol.heading += THREE.MathUtils.clamp(error, -dt * 2.9, dt * 2.9);
       const distance = Math.hypot(position.x - focus.x, position.z - focus.z);
-      const limit = Math.hypot(dx, dz) < 1 ? 0 : distance < 6.4 ? 0 : distance < 14 ? 9 : 19 + stars * 1.55;
+      const limit = Math.hypot(dx, dz) < 1 || distance < 6.4 ? 0 : distance < 14 ? Math.min(9, pursuitSpeed) : pursuitSpeed;
       patrol.speed = THREE.MathUtils.damp(patrol.speed, limit * Math.max(.12, Math.cos(error)), 3.2, dt);
       position.x += Math.sin(patrol.heading) * patrol.speed * dt;
       position.z += Math.cos(patrol.heading) * patrol.speed * dt;
