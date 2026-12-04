@@ -8,8 +8,8 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; overflow: hidden; }
-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
-canvas:active { cursor: grabbing; }
+#app > canvas:first-child { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#app > canvas:first-child:active { cursor: grabbing; }
 [hidden] { display: none !important; }
 
 #app { position: relative; width: 100%; height: 100vh; height: 100dvh; }
@@ -98,6 +98,36 @@ canvas:active { cursor: grabbing; }
 }
 .busted strong { font: 400 clamp(64px, 12vw, 150px) Georgia, serif; letter-spacing: -.06em; text-transform: none; }
 .busted span { font-size: 12px; font-weight: 750; }
+.minimap, .job {
+  position: absolute; z-index: 1; pointer-events: none; border: 1px solid #fff2d27a;
+  background: #142c39db; border-radius: 8px;
+}
+.minimap { width: clamp(116px, 13vw, 192px); aspect-ratio: 1; left: 32px; bottom: 135px; }
+.job { top: 144px; right: 32px; width: min(245px, 38vw); padding: 13px 15px; }
+.job-status { color: #ffc88f; font-size: 10px; text-transform: uppercase; letter-spacing: .17em; font-weight: 750; }
+.job-status[data-phase="passed"] { color: #a8e0b9; }
+.job-status[data-phase="failed"] { color: #ffad9a; }
+.job-name { font: 400 25px Georgia, serif; margin: 4px 0; }
+.job-objective { color: #f2ebdb; font-size: 12px; margin: 0; }
+.jobs-board {
+  position: absolute; z-index: 3; inset: 0; display: grid; place-items: center; padding: 25px;
+  background: #0c202ac9;
+}
+.jobs-card {
+  width: min(480px, 100%); max-height: 90%; overflow: auto; padding: 24px; border-radius: 12px;
+  border: 1px solid #fff2d26e; background: #1a3440; box-shadow: 0 20px 72px #071924ad;
+}
+.jobs-card h2 { margin: 4px 0 17px; font: 400 42px Georgia, serif; }
+.jobs-card button {
+  width: 100%; text-align: left; padding: 11px 14px; margin: 0 0 8px; border-radius: 5px;
+  background: #244452; color: #fff5df; border: 1px solid #fff2d26e; cursor: pointer; font: inherit;
+}
+.jobs-card button:hover:enabled, .jobs-card button:focus-visible { background: #345866; outline: 2px solid #ffc88f; }
+.jobs-card button:disabled { opacity: .5; cursor: not-allowed; }
+.jobs-card button span { display: block; color: #ffc88f; font-size: 10px; letter-spacing: .15em; text-transform: uppercase; }
+.jobs-card button strong { display: block; font: 400 23px Georgia, serif; margin: 4px 0; }
+.jobs-card button small { display: block; font-size: 12px; }
+.jobs-card .close-jobs { text-align: center; margin: 5px 0 0; }
 kbd {
   display: inline-block;
   min-width: 23px;
@@ -114,9 +144,10 @@ kbd {
 .error { position: absolute; top: 38%; margin: 0; width: 100%; padding: 2rem; text-align: center; }
 
 @media (max-width: 760px) {
-  .masthead, .location { left: 15px; }
-  .clock, .help { right: 15px; }
+  .masthead, .location, .minimap { left: 15px; }
+  .clock, .help, .job, .heat { right: 15px; }
   .masthead, .clock { top: 16px; }
   .location { bottom: 64px; }
+  .minimap { bottom: 155px; }
   .help { bottom: 16px; left: 15px; justify-content: flex-start; }
 }

@@ -7,3 +7,4 @@
 - Three fictional car models share a fixed-step Rapier raycast-wheel controller with distinct grip and power. Chassis roll and pitch are constrained for stable arcade handling; braking automatically switches to reverse at low speed. A production-target static preview serves the Vite build at https://dade-city.vercel.app/.
 - AI cars follow directed lanes, yielding one at a time at all-way stops. Cars and sidewalk pedestrians are simulated in a bounded radius rather than everywhere in the city; pedestrians flee fast-moving cars along their walkway.
 - Heat comes from hard vehicle impacts and reckless driving. Pursuit scales from one to five patrols, uses city geometry for line of sight, and resets the player and their available vehicles after an arrest.
+- All three jobs launch from the same Glassreef dispatch so players can try them without first crossing the city. Gold local markers and a north-up minimap show the next objective.

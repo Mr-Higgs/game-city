@@ -18,6 +18,8 @@ Play the current build at [dade-city.vercel.app](https://dade-city.vercel.app/).
 | **Shift** | Run |
 | **Space** | Jump on foot, handbrake in a car |
 | **F** | Enter a nearby car, or exit after slowing down |
+| **M** | Open the jobs board |
+| **J** | Accept the selected job at its world marker |
 | **Mouse drag** or **Q / E** | Orbit the camera |
 | **V** | Switch between on-foot play and the aerial city survey |
 | **T** | Advance the local clock by four hours |
@@ -35,3 +37,7 @@ Run the deterministic map and movement checks with `npm test` (Node 22+).
 ## Street life
 
 `lanes.ts` connects the city's road grid into directed lanes. Cars brake at every junction, give the intersection to one car at a time, then follow a curve into the next lane. `street-life.ts` keeps a bounded population around the player and sends walkers down sidewalks; walkers run away from nearby fast-moving traffic.
+
+## Jobs and pursuit
+
+Select Sunwake Special (delivery), Night Signal (getaway), or Reef Run (checkpoint race) from the jobs board. Accept at the gold marker on the Tidewalk. The objective panel shows time remaining and whether the job passed or failed; the minimap points to the next destination. `missions.ts` holds each job's start, route and time limit. The wanted rating rises from crashes and reckless driving, and falls after you stay out of patrols' sight.

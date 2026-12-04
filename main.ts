@@ -3,11 +3,13 @@ import { City } from './city';
 import { CITY_EDGE, COAST, districtAt, districts, streetAt } from './districts';
 import { Heat } from './heat';
 import { Lighting } from './lighting';
+import { MissionBook, distanceTo, missions } from './missions';
 import { Physics } from './physics';
 import { Player } from './player';
 import { Police } from './police';
 import { StreetLife } from './street-life';
 import { ChaseCamera, Vehicle, parked, type DriveInput } from './vehicle';
+import { Wayfinding } from './wayfinding';
 import './style.css';
 
 const app = document.querySelector<HTMLElement>('#app')!;
@@ -25,6 +27,16 @@ app.innerHTML = `
     <div class="stars"></div><div class="heat-status"></div>
   </section>
   <div class="busted" hidden><strong>Busted</strong><span>Returning to Glassreef Strand</span></div>
+  <canvas class="minimap" aria-label="North-up local map with mission waypoint"></canvas>
+  <section class="job" aria-label="Mission objective">
+    <div class="job-status"></div><h2 class="job-name"></h2><p class="job-objective"></p>
+  </section>
+  <section class="jobs-board" aria-labelledby="jobs-title" hidden>
+    <div class="jobs-card"><div class="zone">Sunwake Coast / Dispatch</div><h2 id="jobs-title">Jobs board</h2>
+      ${missions.map((mission, index) => `<button type="button" data-mission="${mission.id}"><span>0${index + 1} / ${mission.type}</span><strong>${mission.name}</strong><small>${mission.summary}</small></button>`).join('')}
+      <button type="button" class="close-jobs">Back to the city</button>
+    </div>
+  </section>
   <div class="help">
     <span><kbd>WASD</kbd> Move</span>
     <span class="on-foot"><kbd>Shift</kbd> Run</span>
@@ -32,6 +44,8 @@ app.innerHTML = `
     <span class="on-foot"><kbd>Drag / Q E</kbd> Look</span>
     <span class="in-car" hidden><kbd>Space</kbd> Handbrake</span>
     <span class="vehicle-key"><kbd>F</kbd> Vehicle</span>
+    <span><kbd>M</kbd> Jobs</span>
+    <span class="job-key" hidden><kbd>J</kbd> Accept</span>
     <span><kbd>V</kbd> View</span>
     <span><kbd>T</kbd> Time</span>
   </div>
@@ -58,6 +72,8 @@ async function start() {
   const streetLife = new StreetLife(scene, physics.world);
   const heat = new Heat();
   const police = new Police(scene, physics.world, streetLife.graph);
+  const book = new MissionBook();
+  const wayfinding = new Wayfinding(scene, app.querySelector<HTMLElement>('.job')!, app.querySelector<HTMLCanvasElement>('.minimap')!);
   const previousVelocity = new THREE.Vector2();
   let activeCar: Vehicle | null = null;
   let heatCar: Vehicle | null = null;
@@ -81,6 +97,9 @@ async function start() {
   const stars = app.querySelector<HTMLElement>('.stars')!;
   const heatStatus = app.querySelector<HTMLElement>('.heat-status')!;
   const busted = app.querySelector<HTMLElement>('.busted')!;
+  const jobsBoard = app.querySelector<HTMLElement>('.jobs-board')!;
+  const jobKey = app.querySelector<HTMLElement>('.job-key')!;
+  const jobButtons = Array.from(jobsBoard.querySelectorAll<HTMLButtonElement>('[data-mission]'));
   const resize = () => {
     renderer.setSize(app.clientWidth, app.clientHeight);
     camera.aspect = app.clientWidth / app.clientHeight;
@@ -102,8 +121,17 @@ async function start() {
   let pointerX = 0;
   let pointerY = 0;
   const canvas = renderer.domElement;
+  const setJobs = (open: boolean) => {
+    jobsBoard.hidden = !open;
+    keys.clear();
+    if (open) for (const button of jobButtons) button.disabled = book.phase === 'active';
+  };
+  for (const button of jobButtons) button.addEventListener('click', () => {
+    if (book.select(button.dataset.mission!)) setJobs(false);
+  });
+  jobsBoard.querySelector('.close-jobs')!.addEventListener('click', () => setJobs(false));
   canvas.addEventListener('pointerdown', event => {
-    if (survey || activeCar || event.button !== 0 || pointer !== -1) return;
+    if (survey || activeCar || !jobsBoard.hidden || event.button !== 0 || pointer !== -1) return;
     pointer = event.pointerId;
     pointerX = event.clientX;
     pointerY = event.clientY;
@@ -152,6 +180,14 @@ async function start() {
 
   window.addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey || heat.respawn) return;
+    if (!event.repeat && event.code === 'KeyM') {
+      setJobs(jobsBoard.hidden);
+      return;
+    }
+    if (!jobsBoard.hidden) return;
+    if (!event.repeat && event.code === 'KeyJ' && !survey) {
+      if (book.start(activeCar?.position ?? player.position) && book.selected.type === 'getaway') heat.raise(32, 'Harbor patrol alerted');
+    }
     if (event.code === 'Space') {
       event.preventDefault();
       if (!survey && !activeCar && !event.repeat) player.jump();
@@ -224,6 +260,10 @@ async function start() {
     }
     const sun = lighting.update(hour, camera);
     const focus = survey ? anchor : activeCar?.position ?? player.position;
+    if (!survey) book.step(delta, focus, !!activeCar, heat.stars, !!heat.respawn);
+    const canStart = !survey && book.phase === 'offer' && distanceTo(focus, book.selected.start) <= 9;
+    jobKey.hidden = !canStart;
+    wayfinding.update(book, focus, activeCar ? Math.PI + activeCar.yaw : player.yaw, (now - started) / 1000, canStart);
     city.update(focus.x, focus.z, (now - started) / 1000, sun);
     const carLabel = activeCar
       ? `${activeCar.label}  /  ${Math.round(activeCar.speed * 3.6)} km/h  /  ${activeCar.speed < 4 ? 'F Exit' : 'Slow to exit'}`
