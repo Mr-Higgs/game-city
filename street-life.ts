@@ -1,7 +1,9 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
-import { airportContains, airportCutsRoad } from './aviation-sites';
+import { airportContains, airportCutsRoad, padOnTile } from './aviation-sites';
 import { Avatar } from './avatar';
+import { Crowd, CrowdWalker } from './crowd';
+import { crowdLimit } from './crowd-profile';
 import { CITY_EDGE, TILE } from './districts';
 import { clearTurn, LaneDriver, LaneGraph, STOP_LINE, laneHeadway, lanePoint, sidewalkCrashDirection, sidewalkDirection, type Lane, type Point } from './lanes';
 import { pedestrianContact } from './pedestrian-impact';
@@ -9,7 +11,7 @@ import { addCarColliders, carModel, carTypes, type CarType, type Vehicle } from 
 
 type Auto = { agent: LaneDriver; body: RAPIER.RigidBody; model: ReturnType<typeof carModel>; seed: number };
 type Walker = {
-  avatar: Avatar; position: THREE.Vector3; axis: 'x' | 'z'; low: number; high: number;
+  avatar: Avatar | null; visual: CrowdWalker; position: THREE.Vector3; axis: 'x' | 'z'; low: number; high: number;
   direction: number; pace: number; fleeing: number; down: number; fallYaw: number;
 };
 const knockdownTime = 3;
@@ -23,6 +25,9 @@ export class StreetLife {
   private readonly world: RAPIER.World;
   private readonly autos: Auto[] = [];
   private readonly walkers: Walker[] = [];
+  private readonly crowd: Crowd;
+  private readonly walkerPose = new THREE.Group();
+  pedestrianCap = 100;
   private readonly reserved = new Set<number>();
   private scan = 0;
   private next = 0;
@@ -31,9 +36,10 @@ export class StreetLife {
   private trafficCap = 12;
   private crowdCap = 14;
 
-  constructor(scene: THREE.Scene, world: RAPIER.World) {
+  constructor(scene: THREE.Scene, world: RAPIER.World, renderer: THREE.WebGLRenderer) {
     this.scene = scene;
     this.world = world;
+    this.crowd = new Crowd(scene, renderer);
   }
 
   setDensity(traffic: number, crowd: number) {
@@ -72,15 +78,24 @@ export class StreetLife {
 
   private spawnPedestrian(x: number, z: number, axis: 'x' | 'z', low: number, high: number) {
     const i = this.next++;
-    const avatar = new Avatar(0, 'pedestrian', i);
-    const height = .9 + i % 5 * .026;
+    const visual = new CrowdWalker(i);
+    const avatar = this.crowd.ready ? null : new Avatar(0, 'pedestrian', i);
     const sidewalk = x > 420 ? .079 : .095;
-    avatar.group.scale.set(height * (.95 + i % 3 * .045), height, height);
-    this.scene.add(avatar.group);
+    if (avatar) {
+      avatar.group.scale.setScalar(visual.appearance.height);
+      this.scene.add(avatar.group);
+    }
     this.walkers.push({
-      avatar, position: new THREE.Vector3(x, sidewalk, z), axis, low, high,
+      avatar, visual, position: new THREE.Vector3(x, sidewalk, z), axis, low, high,
       direction: i % 2 ? -1 : 1, pace: 1.12 + i % 4 * .16, fleeing: 0, down: 0, fallYaw: 0,
     });
+  }
+
+  private removePedestrian(index: number) {
+    const [walker] = this.walkers.splice(index, 1);
+    walker.avatar?.group.removeFromParent();
+    walker.avatar?.dispose();
+    walker.visual.dispose();
   }
 
   private populate(focus: Point, cars: readonly Vehicle[]) {
@@ -88,12 +103,11 @@ export class StreetLife {
       const distance = separation(this.autos[i].agent.position, focus);
       if (distance > 162 ** 2 || (this.autos.length > this.trafficCap && distance > 62 ** 2)) this.removeCar(i);
     }
+    const cap = crowdLimit(this.pedestrianCap, this.crowdCap, this.crowd.ready);
     for (let i = this.walkers.length - 1; i >= 0; i--) {
       const distance = separation(this.walkers[i].position, focus);
-      if (distance < 105 ** 2 && (this.walkers.length <= this.crowdCap || distance < 40 ** 2)) continue;
-      const [walker] = this.walkers.splice(i, 1);
-      this.scene.remove(walker.avatar.group);
-      walker.avatar.dispose();
+      if (distance < 105 ** 2 && (this.walkers.length <= cap || distance < 40 ** 2)) continue;
+      this.removePedestrian(i);
     }
 
     const fresh = !this.autos.length;
@@ -117,20 +131,29 @@ export class StreetLife {
 
     const row = Math.floor(focus.z / TILE) * TILE;
     if (focus.x > 345) for (const offset of [-48, -26, -11, 3, 20, 41, 65]) {
-      if (this.walkers.length >= Math.min(10, this.crowdCap)) break;
+      if (this.walkers.length >= Math.min(cap, 10)) break;
       const z = row + offset;
       if (Math.abs(z) > CITY_EDGE - 16 || this.walkers.some(w => separation(w.position, { x: 427.1, z }) < 10 ** 2)) continue;
       this.spawnPedestrian(427.1 + (this.next % 3 - 1) * .83, z, 'z', Math.max(-CITY_EDGE + 4, z - 17), Math.min(CITY_EDGE - 4, z + 17));
     }
     const col = Math.min(384, Math.floor(focus.x / TILE) * TILE);
-    for (const dx of [-64, 0, 64]) for (const dz of [-64, 0, 64]) {
-      if (this.walkers.length >= this.crowdCap) break;
-      const x = col + dx + 14.4;
-      const z = row + dz + 26 + this.next % 21;
-      if (x < -CITY_EDGE || x > 401 || z < -CITY_EDGE || z > CITY_EDGE - 15) continue;
-      if (airportContains(x, z)) continue;
-      if (this.walkers.some(w => separation(w.position, { x, z }) < 11 ** 2)) continue;
-      this.spawnPedestrian(x, z, 'z', row + dz + 17, row + dz + 60);
+    const spots: { x: number; z: number; axis: 'x' | 'z'; low: number; high: number }[] = [];
+    for (let dx = -2 * TILE; dx <= 2 * TILE; dx += TILE) for (let dz = -2 * TILE; dz <= 2 * TILE; dz += TILE) {
+      const x = col + dx, z = row + dz;
+      if (x < -CITY_EDGE || x > 384 || z < -CITY_EDGE || z >= CITY_EDGE || padOnTile(x, z)) continue;
+      const width = x === 384 ? 25 : 50;
+      for (const offset of [22, 33, 44, 55]) for (const side of [0, 1]) {
+        spots.push({ x: x + 13.67 + side * (width - 3.34), z: z + offset, axis: 'z', low: z + 17, high: z + 60 });
+        if (offset < width + 8) spots.push({ x: x + offset, z: z + 13.67 + side * 48.66, axis: 'x',
+          low: x + 17, high: x + width + 8 });
+      }
+    }
+    spots.sort((a, b) => separation(a, focus) - separation(b, focus));
+    for (const spot of spots) {
+      if (this.walkers.length >= cap || separation(spot, focus) >= 102 ** 2) break;
+      const { x, z, axis, low, high } = spot;
+      if (airportContains(x, z) || this.walkers.some(w => separation(w.position, spot) < 6 ** 2)) continue;
+      this.spawnPedestrian(x, z, axis, low, high);
     }
   }
 
@@ -225,14 +248,24 @@ export class StreetLife {
       model.shadow.position.set(x, .021, z);
       for (const wheel of model.wheels) wheel.rotation.x += agent.speed * dt * 3.1;
     }
-    for (const { avatar, position, axis, direction, pace, fleeing, low, high, down, fallYaw } of this.walkers) {
+    this.crowd.begin();
+    for (const walker of this.walkers) {
+      const { avatar, visual, position, axis, direction, pace, fleeing, low, high, down, fallYaw } = walker;
       const yaw = axis === 'x' ? -direction * Math.PI / 2 : direction > 0 ? Math.PI : 0;
-      avatar.setDetailDistance(position.distanceToSquared(eye));
-      avatar.pose(position, yaw, down > 0 || position[axis] === low || position[axis] === high ? 0 : fleeing > 0 ? 5.2 : pace, true, dt);
+      const speed = down > 0 || position[axis] === low || position[axis] === high ? 0 : fleeing > 0 ? 5.2 : pace;
       const lean = Math.PI / 2 * THREE.MathUtils.smoothstep(Math.min((knockdownTime - down) / .22, down / .38), 0, 1);
       const tilt = Math.sin(lean / 2);
-      avatar.group.quaternion.set(Math.cos(fallYaw) * tilt, 0, -Math.sin(fallYaw) * tilt, Math.cos(lean / 2));
-      avatar.group.position.y += .16 * Math.sin(lean);
+      const pose = avatar?.group ?? this.walkerPose;
+      avatar?.setDetailDistance(position.distanceToSquared(eye));
+      avatar?.pose(position, yaw, speed, true, dt);
+      pose.quaternion.set(Math.cos(fallYaw) * tilt, 0, -Math.sin(fallYaw) * tilt, Math.cos(lean / 2));
+      pose.position.copy(position).y += .16 * Math.sin(lean);
+      if (this.crowd.draw(visual, pose, eye, yaw, speed, dt) && avatar) {
+        avatar.group.removeFromParent();
+        avatar.dispose();
+        walker.avatar = null;
+      }
     }
+    this.crowd.end();
   }
 }
