@@ -3,11 +3,16 @@ import * as THREE from 'three';
 import { airportContains, airportCutsRoad } from './aviation-sites';
 import { CITY_EDGE, TILE } from './districts';
 import { clearTurn, LaneDriver, LaneGraph, STOP_LINE, laneHeadway, lanePoint, sidewalkCrashDirection, sidewalkDirection, type Lane, type Point } from './lanes';
+import { pedestrianContact } from './pedestrian-impact';
 import { Avatar } from './player';
-import { addCarColliders, carModel, type CarType, type Vehicle } from './vehicle';
+import { addCarColliders, carModel, carTypes, type CarType, type Vehicle } from './vehicle';
 
 type Auto = { agent: LaneDriver; body: RAPIER.RigidBody; model: ReturnType<typeof carModel>; seed: number };
-type Walker = { avatar: Avatar; position: THREE.Vector3; axis: 'x' | 'z'; low: number; high: number; direction: number; pace: number; fleeing: number };
+type Walker = {
+  avatar: Avatar; position: THREE.Vector3; axis: 'x' | 'z'; low: number; high: number;
+  direction: number; pace: number; fleeing: number; down: number; fallYaw: number;
+};
+const knockdownTime = 3;
 const models: CarType[] = ['compact', 'wagon', 'coupe'];
 const carColors = [0xe6ad83, 0x688f93, 0xe5d9b2, 0x8c80a0, 0x8da994, 0x8197a8];
 const clothes = [0x5b9c91, 0xe9bf69, 0x9a7691, 0x557eab, 0xe8a596, 0x83a980];
@@ -60,7 +65,7 @@ export class StreetLife {
     this.scene.add(avatar.group);
     this.walkers.push({
       avatar, position: new THREE.Vector3(x, .13, z), axis, low, high,
-      direction: i % 2 ? -1 : 1, pace: 1.12 + i % 4 * .16, fleeing: 0,
+      direction: i % 2 ? -1 : 1, pace: 1.12 + i % 4 * .16, fleeing: 0, down: 0, fallYaw: 0,
     });
   }
 
@@ -114,10 +119,28 @@ export class StreetLife {
 
   reportCrash(impact: Point) {
     for (const walker of this.walkers) {
+      if (walker.down > 0) continue;
       const flee = sidewalkCrashDirection(walker.position, walker.axis, walker.direction, impact);
       if (!flee) continue;
       walker.direction = flee;
       walker.fleeing = 1.4;
+    }
+  }
+
+  hitPedestrians(car: Vehicle, onHit: (point: Point) => void) {
+    const position = car.body.translation();
+    const rotation = car.body.rotation();
+    const yaw = Math.atan2(2 * rotation.y * rotation.w, 1 - 2 * rotation.y ** 2);
+    const velocity = car.body.linvel();
+    const speed = Math.hypot(velocity.x, velocity.z);
+    const { w, d } = carTypes[car.type];
+    for (const walker of this.walkers) {
+      if (walker.down > 0 || !pedestrianContact(walker.position, position, yaw, w, d, speed)) continue;
+      walker.down = knockdownTime;
+      walker.fallYaw = Math.atan2(velocity.x, velocity.z);
+      walker.direction = Math.sign(velocity[walker.axis]) || walker.direction;
+      this.reportCrash(walker.position);
+      onHit(walker.position);
     }
   }
 
@@ -153,6 +176,11 @@ export class StreetLife {
       ...this.autos.map(({ agent }) => ({ ...agent.position, speed: agent.speed })),
     ];
     for (const walker of this.walkers) {
+      if (walker.down > 0) {
+        walker.down = Math.max(0, walker.down - dt);
+        if (!walker.down) walker.fleeing = 1.4;
+        continue;
+      }
       const { position, axis, low, high } = walker;
       const flee = sidewalkDirection(position, axis, walker.direction, threats);
       if (flee) {
@@ -180,9 +208,13 @@ export class StreetLife {
       model.shadow.position.set(x, .021, z);
       for (const wheel of model.wheels) wheel.rotation.x += agent.speed * dt * 3.1;
     }
-    for (const { avatar, position, axis, direction, pace, fleeing, low, high } of this.walkers) {
+    for (const { avatar, position, axis, direction, pace, fleeing, low, high, down, fallYaw } of this.walkers) {
       const yaw = axis === 'x' ? -direction * Math.PI / 2 : direction > 0 ? Math.PI : 0;
-      avatar.pose(position, yaw, position[axis] === low || position[axis] === high ? 0 : fleeing > 0 ? 5.2 : pace * 1.8, true, dt);
+      avatar.pose(position, yaw, down > 0 || position[axis] === low || position[axis] === high ? 0 : fleeing > 0 ? 5.2 : pace * 1.8, true, dt);
+      const lean = Math.PI / 2 * THREE.MathUtils.smoothstep(Math.min((knockdownTime - down) / .22, down / .38), 0, 1);
+      const tilt = Math.sin(lean / 2);
+      avatar.group.quaternion.set(Math.cos(fallYaw) * tilt, 0, -Math.sin(fallYaw) * tilt, Math.cos(lean / 2));
+      avatar.group.position.y += .16 * Math.sin(lean);
     }
   }
 }

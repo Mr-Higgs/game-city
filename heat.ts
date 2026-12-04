@@ -26,6 +26,10 @@ export class Heat {
     this.reason = reason;
   }
 
+  reportPedestrianHit(witnessed: boolean) {
+    this.raise(witnessed ? 36 : 24, 'Pedestrian hit');
+  }
+
   step(dt: number, speed: number, impact: number, reckless: boolean, seen: boolean, close: boolean, driving = true) {
     if (this.respawn > 0) {
       this.respawn = Math.max(0, this.respawn - dt);
