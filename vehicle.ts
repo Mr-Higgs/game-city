@@ -1,25 +1,55 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import type { Physics } from './physics';
+import { contactShadowTexture, wheelRimTexture } from './textures.ts';
 
 export const carTypes = {
-  coupe: { label: 'Quay Flash', color: 0xe96a51, w: 1.82, d: 4.05, cabin: .51, mass: 820, force: 4200, max: 32, grip: 1.56 },
-  wagon: { label: 'Saltline Wagon', color: 0x429c9b, w: 1.9, d: 4.58, cabin: .73, mass: 1120, force: 4800, max: 28, grip: 2 },
-  compact: { label: 'Kite Compact', color: 0xf6c561, w: 1.65, d: 3.28, cabin: .67, mass: 690, force: 3400, max: 26, grip: 1.92 },
+  coupe: { label: 'Quay Flash', color: 0xd94b38, w: 1.82, d: 4.05, cabin: .51, mass: 820, force: 4200, max: 32, grip: 1.56 },
+  wagon: { label: 'Saltline Wagon', color: 0x2f7d82, w: 1.9, d: 4.58, cabin: .73, mass: 1120, force: 4800, max: 28, grip: 2 },
+  compact: { label: 'Kite Compact', color: 0xe6b144, w: 1.65, d: 3.28, cabin: .67, mass: 690, force: 3400, max: 26, grip: 1.92 },
 };
 export type CarType = keyof typeof carTypes;
 export type DriveInput = { steer: number; throttle: number; handbrake: boolean; parking?: boolean };
 export const parked: DriveInput = { steer: 0, throttle: 0, handbrake: true, parking: true };
 
 const cube = new THREE.BoxGeometry();
-const tire = new THREE.CylinderGeometry(.32, .32, .225, 12).rotateZ(Math.PI / 2);
-const rim = new THREE.CylinderGeometry(.16, .16, .235, 10).rotateZ(Math.PI / 2);
-const glass = new THREE.MeshLambertMaterial({ color: 0x345360 });
-const rubber = new THREE.MeshLambertMaterial({ color: 0x243039 });
-const alloy = new THREE.MeshLambertMaterial({ color: 0xb9bdbc });
-const headlamp = new THREE.MeshLambertMaterial({ color: 0xffe1a2, emissive: 0xffc75c, emissiveIntensity: .3 });
-const taillamp = new THREE.MeshLambertMaterial({ color: 0xc73d41, emissive: 0xc73d41, emissiveIntensity: .3 });
-const finishes = new Map<number, THREE.MeshLambertMaterial>();
+const tire = new THREE.CylinderGeometry(.32, .32, .235, 20).rotateZ(Math.PI / 2);
+const rim = new THREE.CylinderGeometry(.19, .19, .245, 16).rotateZ(Math.PI / 2);
+const rimCap = new THREE.CircleGeometry(.185, 16);
+
+const glass = new THREE.MeshPhysicalMaterial({
+  color: 0x132028,
+  metalness: 0.18,
+  roughness: 0.06,
+  clearcoat: 1.0,
+  clearcoatRoughness: 0.04,
+  envMapIntensity: 1.65,
+});
+const rubber = new THREE.MeshStandardMaterial({ color: 0x1b2126, roughness: 0.88, metalness: 0.04 });
+const trimDark = new THREE.MeshStandardMaterial({ color: 0x1f252a, roughness: 0.55, metalness: 0.25 });
+const chrome = new THREE.MeshStandardMaterial({ color: 0xd9e0e5, roughness: 0.16, metalness: 0.92, envMapIntensity: 1.5 });
+const alloy = new THREE.MeshStandardMaterial({
+  color: 0xcbd2d6,
+  map: wheelRimTexture() ?? null,
+  roughness: 0.22,
+  metalness: 0.85,
+  envMapIntensity: 1.4,
+});
+const headlamp = new THREE.MeshStandardMaterial({
+  color: 0xfff3d4,
+  emissive: 0xffdf9a,
+  emissiveIntensity: 0.95,
+  roughness: 0.12,
+  metalness: 0.1,
+});
+const taillamp = new THREE.MeshStandardMaterial({
+  color: 0xb81f24,
+  emissive: 0xe61e26,
+  emissiveIntensity: 0.9,
+  roughness: 0.18,
+  metalness: 0.1,
+});
+const finishes = new Map<number, THREE.MeshPhysicalMaterial>();
 const roofCenter = (cabin: number) => .33 + cabin * .68;
 const roofHeight = .105;
 const cabinDepth = (type: CarType) => type === 'wagon' ? .61 : .46;
@@ -27,6 +57,8 @@ const box = (parent: THREE.Group, material: THREE.Material, x: number, y: number
   const mesh = new THREE.Mesh(cube, material);
   mesh.position.set(x, y, z);
   mesh.scale.set(w, h, d);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
   parent.add(mesh);
   return mesh;
 };
@@ -35,33 +67,89 @@ export function carModel(type: CarType, color = carTypes[type].color) {
   const { w, d, cabin } = carTypes[type];
   const group = new THREE.Group();
   let paint = finishes.get(color);
-  if (!paint) finishes.set(color, paint = new THREE.MeshLambertMaterial({ color }));
-  box(group, rubber, 0, -.14, 0, w * .94, .2, d * .99);
-  box(group, paint, 0, .05, 0, w, .36, d);
-  box(group, paint, 0, .23, d * .305, w * .95, .19, d * .36);
-  box(group, glass, 0, .31 + cabin * .31, -d * .09, w * .87, cabin * .73, d * cabinDepth(type));
-  box(group, paint, 0, roofCenter(cabin), -d * .1, w * .81, roofHeight, d * (type === 'wagon' ? .58 : .38));
-  box(group, paint, 0, .31 + cabin * .27, -d * .115, w * .882, cabin * .57, .105);
-  box(group, alloy, 0, -.075, -d / 2, w * .8, .095, .09);
-  box(group, alloy, 0, -.075, d / 2, w * .82, .095, .09);
-  box(group, alloy, 0, .085, -d / 2, .33, .12, .026);
+  if (!paint) {
+    paint = new THREE.MeshPhysicalMaterial({
+      color,
+      metalness: 0.36,
+      roughness: 0.22,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06,
+      envMapIntensity: 1.35,
+    });
+    finishes.set(color, paint);
+  }
+  const cDepth = d * cabinDepth(type);
+  const cY = .31 + cabin * .31;
+  const cH = cabin * .73;
+  // Lower chassis skirt & bumpers
+  box(group, trimDark, 0, -.14, 0, w * .93, .19, d * .98);
+  // Main lower body + sculpted hood & trunk deck
+  box(group, paint, 0, .05, 0, w, .36, d * .99);
+  box(group, paint, 0, .23, d * .29, w * .95, .17, d * .37);
+  // Subtle hood power bulge
+  box(group, paint, 0, .315, d * .28, w * .68, .05, d * .32);
+  // Rear deck / trunk
+  if (type !== 'wagon') {
+    box(group, paint, 0, .235, -d * .38, w * .94, .16, d * .21);
+  }
+  // Greenhouse / cabin glass
+  box(group, glass, 0, cY, -d * .09, w * .85, cH, cDepth * .9);
+  // Sloped front windshield & rear glass for authentic silhouette
+  const frontGlass = box(group, glass, 0, cY - .01, -d * .09 + cDepth * .46, w * .83, cH * 1.04, .06);
+  frontGlass.rotation.x = -.36;
+  const rearGlass = box(group, glass, 0, cY - .01, -d * .09 - cDepth * .46, w * .83, cH * 1.02, .06);
+  rearGlass.rotation.x = type === 'wagon' ? .14 : .34;
+  // Roof panel & B-pillars
+  box(group, paint, 0, roofCenter(cabin), -d * .1, w * .82, roofHeight, d * (type === 'wagon' ? .58 : .38));
+  box(group, paint, 0, .31 + cabin * .27, -d * .115, w * .875, cabin * .57, .095);
+  // Front radiator grille, chrome surround & lower intake
+  box(group, trimDark, 0, .14, d * .498, w * .52, .16, .04);
+  box(group, chrome, 0, .14, d * .505, w * .54, .025, .025);
+  box(group, trimDark, 0, -.03, d * .498, w * .72, .08, .05);
+  // Chrome front/rear bumper lips & license plate
+  box(group, chrome, 0, -.085, -d * .501, w * .84, .06, .06);
+  box(group, chrome, 0, -.085, d * .501, w * .86, .06, .06);
+  box(group, chrome, 0, .065, -d * .502, .34, .12, .022);
+  // Dual exhaust tips
+  for (const sign of [-1, 1]) {
+    box(group, chrome, sign * w * .28, -.16, -d * .505, .08, .07, .09);
+  }
   const wheels: THREE.Group[] = [];
   for (const sign of [-1, 1]) {
-    box(group, headlamp, sign * w * .33, .18, d * .501, w * .235, .13, .041);
-    box(group, taillamp, sign * w * .34, .14, -d * .504, w * .24, .14, .047);
-    box(group, paint, sign * w * .48, .39, d * .13, .24, .135, .2);
+    // Headlights & wraparound taillights
+    box(group, headlamp, sign * w * .34, .165, d * .496, w * .23, .11, .05);
+    box(group, taillamp, sign * w * .33, .14, -d * .498, w * .26, .11, .05);
+    // Side mirror with dark stalk
+    box(group, trimDark, sign * w * .49, .36, d * .13, .12, .05, .06);
+    box(group, paint, sign * w * .53, .38, d * .13, .14, .1, .16);
+    // Side door trim line
+    box(group, chrome, sign * (w * .502), .03, -.02, .016, .035, d * .64);
     for (const end of [1, -1]) {
       const wheel = new THREE.Group();
       wheel.position.set(sign * w * .47, -.25, end * d * .31);
-      wheel.add(new THREE.Mesh(tire, rubber), new THREE.Mesh(rim, alloy));
+      const tMesh = new THREE.Mesh(tire, rubber);
+      tMesh.castShadow = true;
+      const rMesh = new THREE.Mesh(rim, chrome);
+      const cap = new THREE.Mesh(rimCap, alloy);
+      cap.position.x = sign * .124;
+      cap.rotation.y = sign > 0 ? Math.PI / 2 : -Math.PI / 2;
+      wheel.add(tMesh, rMesh, cap);
       wheels.push(wheel);
       group.add(wheel);
     }
   }
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(.7, 16),
-    new THREE.MeshBasicMaterial({ color: 0x192830, transparent: true, opacity: .26, depthWrite: false }));
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.scale.set(w, d * .83, 1);
+  const shadowTex = contactShadowTexture();
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.55, 1.45).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({
+      color: 0x0b1216,
+      map: shadowTex ?? null,
+      transparent: true,
+      opacity: shadowTex ? 0.65 : 0.26,
+      depthWrite: false,
+    }),
+  );
+  shadow.scale.set(w * 0.92, 1, d * 0.88);
   return { group, wheels, shadow };
 }
 

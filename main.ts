@@ -102,11 +102,15 @@ async function start() {
   const audio = new GameAudio();
   audio.enabled = settings.audio;
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.06;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(54, 1, .2, 1300);
   const city = new City();
   scene.add(city.group);
-  const lighting = new Lighting(scene);
+  const lighting = new Lighting(scene, renderer);
   const coastWall = COAST + 5;
   const physics = await Physics.create(424.9, -119, -CITY_EDGE, coastWall, CITY_EDGE, pier);
   const player = new Player(physics, scene);
@@ -173,6 +177,9 @@ async function start() {
   const jobKey = app.querySelector<HTMLElement>('.job-key')!;
   const jobButtons = Array.from(jobsBoard.querySelectorAll<HTMLButtonElement>('[data-mission]'));
   const resize = () => {
+    const shadows = settings.quality !== 'performance';
+    renderer.shadowMap.enabled = shadows;
+    lighting.setShadows(shadows);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5) * qualityLevels[settings.quality]);
     renderer.setSize(app.clientWidth, app.clientHeight);
     camera.aspect = app.clientWidth / app.clientHeight;
@@ -491,10 +498,10 @@ async function start() {
       updateHeat(delta);
       if (heat.respawn) keys.clear();
     }
-    const sun = lighting.update(hour, camera);
     const seconds = (now - started) / 1000;
-    boat.sync(seconds);
     const focus = survey ? anchor : playerFocus();
+    const sun = lighting.update(hour, camera, focus, seconds);
+    boat.sync(seconds);
     const helicopter = activeVehicle instanceof Helicopter ? activeVehicle : null;
     const phase = book.phase;
     if (!survey) book.step(delta, helicopter ? null : focus, activeVehicle instanceof Vehicle, heat.stars, !!heat.respawn);
@@ -509,7 +516,7 @@ async function start() {
     else if (activeVehicle) mapForward.copy(activeVehicle.forward());
     else mapForward.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
     wayfinding.update(book, focus, mapForward, seconds, objective, survey ? [] : police.positions);
-    city.update(focus.x, focus.z, seconds, sun);
+    city.update(focus.x, focus.z, seconds, sun, lighting);
     const vehicleLabel = activeVehicle
       ? `${activeVehicle.label}  /  ${helicopter && !helicopter.landed ? 'Land to exit'
         : !helicopter && activeVehicle.speed >= 4 ? 'Slow to exit'

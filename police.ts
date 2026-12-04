@@ -6,8 +6,8 @@ import { addCarColliders, carModel, type Vehicle } from './vehicle';
 
 type Patrol = { body: RAPIER.RigidBody; model: ReturnType<typeof carModel>; bar: THREE.Mesh; position: THREE.Vector3; heading: number; speed: number };
 const barGeometry = new THREE.BoxGeometry(1.05, .14, .24);
-const blue = new THREE.MeshLambertMaterial({ color: 0x5ac5ff, emissive: 0x138dff, emissiveIntensity: 1.8 });
-const red = new THREE.MeshLambertMaterial({ color: 0xff554f, emissive: 0xff0a18, emissiveIntensity: 1.4 });
+const blue = new THREE.MeshStandardMaterial({ color: 0x5ac5ff, emissive: 0x138dff, emissiveIntensity: 2.6, roughness: 0.15, metalness: 0.1 });
+const red = new THREE.MeshStandardMaterial({ color: 0xff554f, emissive: 0xff1822, emissiveIntensity: 2.4, roughness: 0.15, metalness: 0.1 });
 const sightRange = 46;
 
 export class Police {
