@@ -1,8 +1,9 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { Box3, PerspectiveCamera, Scene } from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { Box3, PerspectiveCamera, Raycaster, Scene, Vector3 } from 'three';
 import { CAPSULE_BASE, Physics, STEP } from './physics.ts';
-import { ChaseCamera, Vehicle, carModel, carTypes, parked } from './vehicle.ts';
+import { addCarColliders, ChaseCamera, Vehicle, carModel, carTypes, parked } from './vehicle.ts';
 
 test('car variants have full-sized shells with shared batches and independent wheels', () => {
   for (const type of Object.keys(carTypes)) {
@@ -58,6 +59,30 @@ test('the player lands on the rendered roof rather than inside a parked car', as
   const feet = physics.translation().y - CAPSULE_BASE;
   assert.equal(physics.grounded, true);
   assert.ok(feet >= renderedRoof - .001 && feet < renderedRoof + .06, `feet: ${feet}, roof: ${renderedRoof}`);
+});
+
+test('all car cabin colliders follow the windshield slope and preserve roof height', async () => {
+  await RAPIER.init();
+  const down = new Vector3(0, -1, 0);
+  for (const [type, { d }] of Object.entries(carTypes)) {
+    const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+    try {
+      const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
+      addCarColliders(world, body, type);
+      world.step();
+      const { group } = carModel(type);
+      group.updateMatrixWorld(true);
+      for (const point of [-.1, .12, .16]) {
+        const origin = new Vector3(0, 2, d * point);
+        const [surface] = new Raycaster(origin, down).intersectObject(group);
+        const hit = world.castRay(new RAPIER.Ray(origin, down), 2, true);
+        assert.ok(surface && hit);
+        assert.ok(Math.abs(hit.timeOfImpact - surface.distance) < .005, `${type} at ${point}: collision ${hit.timeOfImpact}, mesh ${surface.distance}`);
+      }
+    } finally {
+      world.free();
+    }
+  }
 });
 
 test('the seated player cannot block the car, and collision returns on exit', async () => {

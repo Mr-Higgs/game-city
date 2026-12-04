@@ -59,15 +59,18 @@ export function carWheel(side: number) {
   return group;
 }
 
-function greenhouse(parts: VehicleParts, paint: THREE.Material, style: Style, half: number, length: number, roofY: number) {
+export function greenhouseSections(style: Style, half: number, length: number, roofY: number) {
   const f = design[style];
-  const loops = [
+  return [
     [half * f.side, f.rear - .012, f.baseBack, f.baseFront],
     [half * f.roof, roofY - .047, f.roofBack, f.roofFront],
     [half * f.roof * .95, roofY, f.roofBack + .013, f.roofFront - .013],
   ].map(([x, y, back, front]): Vertex[] => [[-x, y, back * length], [-x, y, front * length],
     [x, y, front * length], [x, y, back * length]]);
-  const [base, shoulder, roof] = loops;
+}
+
+function greenhouse(parts: VehicleParts, paint: THREE.Material, style: Style, half: number, length: number, roofY: number) {
+  const [base, shoulder, roof] = greenhouseSections(style, half, length, roofY);
   const point = (edge: number, u: number, v: number): Vertex => {
     const next = (edge + 1) % 4;
     return [0, 1, 2].map(k => THREE.MathUtils.lerp(

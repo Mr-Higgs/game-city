@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import type { Physics } from './physics';
-import { carShell, carWheel } from './car-shell.ts';
+import { carShell, carWheel, greenhouseSections } from './car-shell.ts';
 import { contactShadowTexture } from './textures.ts';
 
 export const carTypes = {
@@ -15,7 +15,6 @@ export const parked: DriveInput = { steer: 0, throttle: 0, handbrake: true, park
 
 const roofCenter = (cabin: number) => .33 + cabin * .68;
 const roofHeight = .105;
-const cabinDepth = (type: CarType) => type === 'wagon' ? .61 : .46;
 
 export function carModel(type: CarType, color = carTypes[type].color, patrol = false) {
   const { w, d, cabin } = carTypes[type];
@@ -50,8 +49,10 @@ export function addCarColliders(world: RAPIER.World, body: RAPIER.RigidBody, typ
   const bodyTop = .23;
   const roofTop = roofCenter(cabin) + roofHeight / 2;
   world.createCollider(RAPIER.ColliderDesc.cuboid(w * .48, bodyTop, d * .49).setMass(mass).setFriction(.3), body);
-  world.createCollider(RAPIER.ColliderDesc.cuboid(w * .435, (roofTop - bodyTop) / 2, d * cabinDepth(type) / 2)
-    .setTranslation(0, (bodyTop + roofTop) / 2, -d * .09).setDensity(0).setFriction(.3), body);
+  const sections = greenhouseSections(type, w / 2, d, roofTop);
+  const floor = sections[0].flatMap(([x, , z]) => [x, bodyTop - .01, z]);
+  const cabinHull = RAPIER.ColliderDesc.convexHull(new Float32Array([...floor, ...sections.flat(2)]))!;
+  world.createCollider(cabinHull.setDensity(0).setFriction(.3), body);
 }
 
 export class Vehicle {
