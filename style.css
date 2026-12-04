@@ -203,3 +203,20 @@ kbd {
   .masthead, .clock { top: 16px; }
   .lower-hud { inset: auto 15px 16px; }
 }
+
+@media (max-height: 480px) {
+  .masthead, .clock { top: 12px; }
+  .clock { padding: 5px 10px; }
+  .heat { top: 39px; }
+  .stars { font-size: 18px; }
+  .job { top: 76px; padding: 8px 10px; }
+  .job-name { font-size: 20px; }
+  .lower-hud { bottom: 10px; gap: 6px; }
+  .minimap { width: 80px; }
+  .location { padding: 6px 9px; }
+  .district, .speedometer b { font-size: 22px; }
+  .vehicle-stack { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; }
+  .vehicle-info, .speedometer { padding: 4px 7px; }
+  .help { gap: 4px 8px; padding: 4px 6px; }
+  .help kbd { padding: 2px 4px; }
+}
