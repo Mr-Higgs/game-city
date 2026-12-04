@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
 import { airportContains, airportCutsRoad, padOnTile } from './aviation-sites';
 import { Avatar } from './avatar';
 import { Crowd, CrowdWalker } from './crowd';
@@ -36,7 +37,7 @@ export class StreetLife {
   private trafficCap = 12;
   private crowdCap = 14;
 
-  constructor(scene: THREE.Scene, world: RAPIER.World, renderer: THREE.WebGLRenderer) {
+  constructor(scene: THREE.Scene, world: RAPIER.World, renderer: THREE.WebGLRenderer | WebGPURenderer) {
     this.scene = scene;
     this.world = world;
     this.crowd = new Crowd(scene, renderer);

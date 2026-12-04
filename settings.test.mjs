@@ -2,6 +2,9 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { qualityLevels, Settings } from './settings.ts';
 import { gradeAt } from './render-look.ts';
+import { rendererChoice } from './renderer-choice.ts';
+import { reflectionStrength } from './render-reflections.ts';
+import { MeshPhysicalMaterial, MeshStandardMaterial } from 'three';
 
 test('rebinds by swapping conflicting actions and reserves menu navigation keys', () => {
   const settings = new Settings();
@@ -50,6 +53,26 @@ test('graphics presets default to High and migrate the legacy names', () => {
   }
   assert.deepEqual(Object.values(qualityLevels).map(({ cascades, shadowSize, npcCap, textureCap }) =>
     [cascades, shadowSize, npcCap, textureCap]), [[1, 1024, 30, 512], [2, 2048, 60, 1024], [3, 2048, 100, 2048], [3, 4096, 150, 2048]]);
+});
+
+test('renderer query overrides the rollout default only for supported backends', () => {
+  assert.equal(rendererChoice(''), 'webgl');
+  assert.equal(rendererChoice('?renderer=webgpu'), 'webgpu');
+  assert.equal(rendererChoice('?renderer=webgl', 'webgpu'), 'webgl');
+  assert.equal(rendererChoice('?renderer=unknown', 'webgpu'), 'webgpu');
+});
+
+test('shared reflection mask selects wet asphalt or opaque glossy surfaces', () => {
+  const road = new MeshStandardMaterial({ name: 'road' });
+  const paint = new MeshStandardMaterial({ name: 'paint' });
+  const coat = new MeshPhysicalMaterial({ clearcoat: .7, roughness: .2 });
+  assert.equal(reflectionStrength(road, .08, true), 0);
+  assert.equal(reflectionStrength(road, .75, true), .75 * .8);
+  assert.equal(reflectionStrength(paint, .75, true), 0);
+  assert.equal(reflectionStrength(coat, 0, true), 0);
+  assert.equal(reflectionStrength(coat, 0, false), 1);
+  coat.transparent = true;
+  assert.equal(reflectionStrength(coat, 0, false), 0);
 });
 
 test('effect options restore safely and selecting a preset resets overrides', () => {

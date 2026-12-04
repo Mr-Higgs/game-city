@@ -34,10 +34,10 @@ const fbm = Fn(([uv]: [ReturnType<typeof vec2>]) => {
 
 export function skyNode(legacy: THREE.ShaderMaterial) {
   const u = legacy.uniforms;
-  const horizon = reference('value', 'vec3', u.horizon);
-  const zenith = reference('value', 'vec3', u.zenith);
+  const horizon = reference('value', 'color', u.horizon);
+  const zenith = reference('value', 'color', u.zenith);
   const sunDir = reference('value', 'vec3', u.sunDir);
-  const sunColor = reference('value', 'vec3', u.sunColor);
+  const sunColor = reference('value', 'color', u.sunColor);
   const sunlight = reference('value', 'float', u.sunlight);
   const twilight = reference('value', 'float', u.twilight);
   const time = reference('value', 'float', u.uTime);
@@ -114,10 +114,10 @@ export function oceanNode(legacy: THREE.ShaderMaterial) {
   const time = reference('value', 'float', u.uTime);
   const light = reference('value', 'float', u.uLight);
   const sunDir = reference('value', 'vec3', u.uSunDir);
-  const sunColor = reference('value', 'vec3', u.uSunColor);
-  const horizon = reference('value', 'vec3', u.uHorizon);
-  const zenith = reference('value', 'vec3', u.uZenith);
-  const fogColor = reference('value', 'vec3', u.uFogColor);
+  const sunColor = reference('value', 'color', u.uSunColor);
+  const horizon = reference('value', 'color', u.uHorizon);
+  const zenith = reference('value', 'color', u.uZenith);
+  const fogColor = reference('value', 'color', u.uFogColor);
   const fogRange = reference('value', 'vec2', u.uFogRange);
   const material = new MeshBasicNodeMaterial({ fog: false });
   material.fragmentNode = Fn(() => {

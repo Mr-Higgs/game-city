@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -127,7 +128,7 @@ function batch(root: THREE.Object3D, name: string) {
   return { mesh: instances, local: primitive.matrixWorld.clone() };
 }
 
-async function loadCrowd(renderer: THREE.WebGLRenderer): Promise<Kit> {
+async function loadCrowd(renderer: THREE.WebGLRenderer | WebGPURenderer): Promise<Kit> {
   const manager = new THREE.LoadingManager().setURLModifier(url => {
     if (url === 'basis_transcoder.js') return basisJs;
     if (url === 'basis_transcoder.wasm') return basisWasm;
@@ -185,7 +186,7 @@ export class Crowd {
   private readonly orientation = new THREE.Quaternion();
   private readonly heading = new THREE.Quaternion();
 
-  constructor(private readonly scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
+  constructor(private readonly scene: THREE.Scene, renderer: THREE.WebGLRenderer | WebGPURenderer) {
     void loadCrowd(renderer).then(kit => {
       this.kit = kit;
       for (const tier of kit.batches) for (const { mesh } of tier) this.scene.add(mesh);
