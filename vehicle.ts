@@ -218,18 +218,18 @@ export class ChaseCamera {
     this.manualPitch = THREE.MathUtils.clamp(this.manualPitch + dy, -.24, .45);
   }
 
-  update(camera: THREE.PerspectiveCamera, car: Vehicle, physics: Physics, dt: number,
+  update(camera: THREE.PerspectiveCamera, vehicle: Pick<Vehicle, 'position' | 'yaw' | 'speed' | 'body'>, physics: Physics, dt: number,
     look?: { turn: number; dragging: boolean; behind: boolean }) {
-    this.target.copy(car.position);
+    this.target.copy(vehicle.position);
     this.target.y += .95;
     if (!this.ready) {
       this.ready = true;
       this.smooth.copy(this.target);
-      this.heading = car.yaw;
+      this.heading = vehicle.yaw;
     }
     const weight = 1 - Math.exp(-7 * dt);
     this.smooth.lerp(this.target, weight);
-    const yawDelta = car.yaw - this.heading;
+    const yawDelta = vehicle.yaw - this.heading;
     this.heading += Math.atan2(Math.sin(yawDelta), Math.cos(yawDelta)) * weight;
 
     if (look?.turn) this.look(look.turn * dt * 1.9, 0);
@@ -237,7 +237,7 @@ export class ChaseCamera {
     this.orbitYaw = THREE.MathUtils.damp(this.orbitYaw, look?.behind ? Math.PI : this.manualYaw, 8, dt);
     this.orbitPitch = THREE.MathUtils.damp(this.orbitPitch, this.manualPitch, 8, dt);
     const yaw = this.heading + this.orbitYaw;
-    const speed = car.speed;
+    const speed = vehicle.speed;
     const back = 6.1 + speed * .045;
     const up = 2.65 + speed * .016;
     const pitch = Math.atan2(up, back) + this.orbitPitch;
@@ -248,7 +248,7 @@ export class ChaseCamera {
     this.direction.add(this.smooth).sub(this.target);
     const length = this.direction.length();
     if (length > 0) this.direction.multiplyScalar(1 / length);
-    const distance = physics.chaseCameraDistance(this.target, this.direction, length, car.body);
+    const distance = physics.chaseCameraDistance(this.target, this.direction, length, vehicle.body);
     camera.position.copy(this.target).addScaledVector(this.direction, distance);
     const lead = 1.6 + speed * .045;
     this.target.x += sin * lead;

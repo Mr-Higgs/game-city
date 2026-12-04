@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pier } from './boat';
 import { CITY_EDGE, COAST, TILE, districtAt, districts, northUpBearing } from './districts';
 import type { Point } from './lanes';
 import { minimapWaypoint } from './minimap';
@@ -63,6 +64,8 @@ export class Wayfinding {
         ctx.fillRect(u + 17, v + 16, 39, 41);
       }
     }
+    ctx.fillStyle = '#f5d2a2';
+    ctx.fillRect(pier.start + CITY_EDGE, pier.z + CITY_EDGE - pier.halfWidth, pier.end - pier.start, pier.halfWidth * 2);
     return canvas;
   }
 
@@ -89,6 +92,17 @@ export class Wayfinding {
     ctx.fillRect(0, 0, mapSize, mapSize);
     ctx.drawImage(this.background, middle - (position.x + CITY_EDGE) * zoom, middle - (position.z + CITY_EDGE) * zoom,
       this.background.width * zoom, this.background.height * zoom);
+    const pierX = middle + (pier.end - position.x) * zoom;
+    const pierY = middle + (pier.z - position.z) * zoom;
+    if (pierX >= 26 && pierX <= mapSize - 22 && pierY >= 16 && pierY <= mapSize - 28) {
+      ctx.fillStyle = '#173f47';
+      ctx.fillRect(pierX - 17, pierY - 15, 34, 12);
+      ctx.fillStyle = '#bdf2e7';
+      ctx.font = 'bold 9px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('PIER', pierX, pierY - 6);
+      ctx.textAlign = 'start';
+    }
     if (target) {
       const { x, y } = minimapWaypoint({
         x: (target.x - position.x) * zoom, z: (target.z - position.z) * zoom,

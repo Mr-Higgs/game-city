@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GameAudio } from './audio';
+import { addPierColliders, Boat, pier, pierModel } from './boat';
 import { City } from './city';
 import { CITY_EDGE, COAST, districtAt, districts, streetAt } from './districts';
 import { Heat } from './heat';
@@ -37,7 +38,7 @@ app.innerHTML = `
   </section>
   <div class="lower-hud">
     <div class="map-stack">
-      <canvas class="minimap" aria-label="North-up local map with mission waypoint and red patrol markers"></canvas>
+      <canvas class="minimap" aria-label="North-up local map with mission waypoint, Sunwake Pier, and red patrol markers"></canvas>
       <section class="location" aria-label="Current location">
         <div class="zone"></div><div class="district"></div><div class="street"></div>
       </section>
@@ -51,8 +52,8 @@ app.innerHTML = `
       <span class="on-foot"><kbd data-keys="run"></kbd> Run</span>
       <span class="on-foot"><kbd data-keys="jump"></kbd> Jump</span>
       <span><kbd data-keys="lookLeft lookRight"></kbd> Look / Drag</span>
-      <span class="in-car" hidden><kbd data-keys="jump"></kbd> Handbrake</span>
-      <span class="in-car" hidden><kbd data-keys="lookBehind"></kbd> Look back</span>
+      <span class="in-vehicle" hidden><kbd data-keys="jump"></kbd> <span class="brake-label">Handbrake</span></span>
+      <span class="look-behind" hidden><kbd data-keys="lookBehind"></kbd> Look back</span>
       <span class="vehicle-key"><kbd data-keys="vehicle"></kbd> Vehicle</span>
       <span><kbd data-keys="jobs"></kbd> Jobs</span>
       <span class="job-key" hidden><kbd data-keys="accept"></kbd> Accept</span>
@@ -65,11 +66,11 @@ app.innerHTML = `
     <div class="menu-card">
       <div class="zone">The Sunwake Coast</div><h2 class="menu-title">Dade <em>City</em></h2>
       <div class="menu-home">
-        <p class="menu-description">Four districts. Three cars. One coastline.</p>
+        <p class="menu-description">Four districts. One coastline. Explore by road or water.</p>
         <ul class="quick-controls" aria-label="Quick controls">
           <li><kbd data-keys="forward left back right"></kbd> Move / drive</li>
           <li><kbd data-keys="lookLeft lookRight"></kbd> Look on foot (or drag)</li>
-          <li><kbd data-keys="vehicle"></kbd> Enter / exit a nearby car</li>
+          <li><kbd data-keys="vehicle"></kbd> Enter / exit a nearby vehicle</li>
           <li><kbd>Esc</kbd> <span class="pause-hint">Pause</span></li>
         </ul>
         <button class="play" disabled>Play</button><button class="open-settings">Settings</button>
@@ -101,8 +102,12 @@ async function start() {
   const city = new City();
   scene.add(city.group);
   const lighting = new Lighting(scene);
-  const physics = await Physics.create(424.9, -119, -CITY_EDGE, COAST + 5, CITY_EDGE);
+  const coastWall = COAST + 5;
+  const physics = await Physics.create(424.9, -119, -CITY_EDGE, coastWall, CITY_EDGE, pier);
   const player = new Player(physics, scene);
+  addPierColliders(physics.world, coastWall);
+  pierModel(scene, coastWall);
+  const boat = new Boat(physics.world, scene);
   const cars = [
     new Vehicle('coupe', physics.world, scene, 419, -124, -Math.PI / 2),
     new Vehicle('wagon', physics.world, scene, 394.8, -96, Math.PI),
@@ -116,11 +121,13 @@ async function start() {
   const book = new MissionBook();
   const wayfinding = new Wayfinding(scene, app.querySelector<HTMLElement>('.job')!, app.querySelector<HTMLCanvasElement>('.minimap')!);
   const previousVelocity = new THREE.Vector2();
-  let activeCar: Vehicle | null = null;
+  let activeVehicle: Vehicle | Boat | null = null;
   let heatCar: Vehicle | null = null;
-  const stepCars = () => {
-    const focus = activeCar?.position ?? player.position;
+  const stepVehicles = () => {
+    const focus = activeVehicle?.position ?? player.position;
+    const activeCar = activeVehicle instanceof Vehicle ? activeVehicle : null;
     for (const car of cars) car.step(car === activeCar ? drive : parked, physics.world.timestep);
+    boat.step(boat === activeVehicle ? drive : parked, physics.world.timestep);
     streetLife.step(physics.world.timestep, focus, cars);
     police.step(physics.world.timestep, focus, heat.respawn ? 0 : heat.stars, activeCar);
   };
@@ -133,7 +140,9 @@ async function start() {
   const mode = app.querySelector<HTMLElement>('.mode')!;
   const moveLabel = app.querySelector<HTMLElement>('.move-label')!;
   const footHints = app.querySelectorAll<HTMLElement>('.on-foot');
-  const driveHints = app.querySelectorAll<HTMLElement>('.in-car');
+  const brakeHint = app.querySelector<HTMLElement>('.in-vehicle')!;
+  const brakeLabel = brakeHint.querySelector<HTMLElement>('.brake-label')!;
+  const lookBehindHint = app.querySelector<HTMLElement>('.look-behind')!;
   const vehicleKey = app.querySelector<HTMLElement>('.vehicle-key')!;
   const vehicleInfo = app.querySelector<HTMLElement>('.vehicle-info')!;
   const speedometer = app.querySelector<HTMLElement>('.speedometer')!;
@@ -241,7 +250,7 @@ async function start() {
   const direction = new THREE.Vector2();
   const mapForward = new THREE.Vector3();
   let survey = false;
-  let nearby: Vehicle | null = null;
+  let nearby: Vehicle | Boat | null = null;
   let hour = 15.6;
   let previous = performance.now();
   const started = previous;
@@ -274,7 +283,7 @@ async function start() {
     if (!survey && menu.hidden && jobsBoard.hidden) {
       const dx = (event.clientX - pointerX) * .005;
       const dy = (event.clientY - pointerY) * .005;
-      if (activeCar) chase.look(dx, dy);
+      if (activeVehicle) chase.look(dx, dy);
       else player.look(dx, dy);
     }
     pointerX = event.clientX;
@@ -282,18 +291,20 @@ async function start() {
   });
   canvas.addEventListener('lostpointercapture', () => { pointer = -1; });
   function updateMode() {
-    mode.textContent = survey ? 'City Survey' : activeCar ? 'Driving' : 'Free Roam';
-    moveLabel.textContent = activeCar && !survey ? 'Drive' : 'Move';
-    footHints.forEach(hint => { hint.hidden = survey || activeCar !== null; });
-    driveHints.forEach(hint => { hint.hidden = survey || activeCar === null; });
+    mode.textContent = survey ? 'City Survey' : activeVehicle === boat ? 'Boating' : activeVehicle ? 'Driving' : 'Free Roam';
+    moveLabel.textContent = survey || !activeVehicle ? 'Move' : activeVehicle === boat ? 'Pilot' : 'Drive';
+    footHints.forEach(hint => { hint.hidden = survey || activeVehicle !== null; });
+    brakeHint.hidden = survey || activeVehicle === null;
+    brakeLabel.textContent = activeVehicle === boat ? 'Brake' : 'Handbrake';
+    lookBehindHint.hidden = brakeHint.hidden;
     vehicleKey.hidden = survey;
   }
 
   function updateHeat(dt: number) {
-    const focus = activeCar?.position ?? player.position;
+    const focus = activeVehicle?.position ?? player.position;
     const detection = police.detection(focus);
-    const car = activeCar;
-    const speed = car?.speed ?? player.movementSpeed;
+    const car = activeVehicle instanceof Vehicle ? activeVehicle : null;
+    const speed = activeVehicle?.speed ?? player.movementSpeed;
     let impact = 0;
     if (car) {
       const v = car.body.linvel();
@@ -304,10 +315,11 @@ async function start() {
     heatCar = car;
     const reckless = !!car && (speed > 17 || (speed > 10 && drive.handbrake && drive.steer !== 0));
     if (heat.step(dt, speed, impact, reckless, detection.seen, detection.close, car !== null)) {
-      activeCar = nearby = heatCar = null;
+      activeVehicle = nearby = heatCar = null;
       player.setOnFoot(new THREE.Vector3(424.9, .17, -119), .11);
       police.reset();
       for (const car of cars) car.reset();
+      boat.reset();
       updateMode();
     }
     const rating = '★'.repeat(heat.stars) + '☆'.repeat(5 - heat.stars);
@@ -363,32 +375,34 @@ async function start() {
       return;
     }
     if (!jobsBoard.hidden) return;
-    if (!event.repeat && event.code === settings.keys.accept && !survey && book.start(activeCar?.position ?? player.position, !!activeCar)) {
+    if (!event.repeat && event.code === settings.keys.accept && !survey &&
+      book.start(activeVehicle?.position ?? player.position, activeVehicle instanceof Vehicle)) {
       audio.cue('start');
       if (book.selected.type === 'getaway') heat.raise(32, 'Harbor patrol alerted');
     }
     if (event.code === settings.keys.jump) {
       event.preventDefault();
-      if (!survey && !activeCar && !event.repeat) player.jump();
+      if (!survey && !activeVehicle && !event.repeat) player.jump();
     }
     if (!event.repeat && event.code === settings.keys.time) hour = (hour + 4) % 24;
     if (!event.repeat && event.code === settings.keys.survey) {
       survey = !survey;
-      const focus = activeCar?.position ?? player.position;
+      const focus = activeVehicle?.position ?? player.position;
       if (survey) anchor.copy(focus);
       else city.update(focus.x, focus.z, 0, 1);
       chase.reset();
       updateMode();
     }
     if (event.code === settings.keys.vehicle && !event.repeat && !survey) {
-      if (activeCar) {
-        const exit = activeCar.speed < 4 ? activeCar.exit(physics) : null;
+      if (activeVehicle) {
+        const exit = activeVehicle.speed < 4 ? activeVehicle.exit(physics) : null;
         if (exit) {
-          player.setOnFoot(exit, activeCar.yaw + Math.PI);
-          activeCar = null;
+          if (activeVehicle === boat) boat.moor();
+          player.setOnFoot(exit, activeVehicle === boat ? Math.PI / 2 : activeVehicle.yaw + Math.PI);
+          activeVehicle = null;
         }
       } else if (nearby) {
-        activeCar = nearby;
+        activeVehicle = nearby;
         player.setOnFoot(null);
         chase.reset();
       }
@@ -424,12 +438,12 @@ async function start() {
       drive.throttle = heat.respawn ? 0 : forward;
       drive.handbrake = !!heat.respawn || held('jump');
       const turn = Number(held('lookRight')) - Number(held('lookLeft'));
-      if (!activeCar) player.look(turn * delta * 1.9, 0);
-      player.update(delta, activeCar || heat.respawn ? 0 : right, activeCar || heat.respawn ? 0 : forward, held('run'), stepCars);
+      if (!activeVehicle) player.look(turn * delta * 1.9, 0);
+      player.update(delta, activeVehicle || heat.respawn ? 0 : right, activeVehicle || heat.respawn ? 0 : forward, held('run'), stepVehicles);
       for (const car of cars) car.sync();
       streetLife.draw(delta);
       police.draw(delta);
-      if (activeCar) chase.update(camera, activeCar, physics, delta, { turn, dragging: pointer !== -1, behind: held('lookBehind') });
+      if (activeVehicle) chase.update(camera, activeVehicle, physics, delta, { turn, dragging: pointer !== -1, behind: held('lookBehind') });
       else {
         player.camera(camera);
         nearby = null;
@@ -441,36 +455,43 @@ async function start() {
             distance = next;
           }
         }
+        if (boat.position.distanceToSquared(player.position) < distance && boat.canBoard(player.position)) nearby = boat;
       }
       updateHeat(delta);
       if (heat.respawn) keys.clear();
     }
     const sun = lighting.update(hour, camera);
-    const focus = survey ? anchor : activeCar?.position ?? player.position;
+    const seconds = (now - started) / 1000;
+    boat.sync(seconds);
+    const focus = survey ? anchor : activeVehicle?.position ?? player.position;
     const phase = book.phase;
-    if (!survey) book.step(delta, focus, !!activeCar, heat.stars, !!heat.respawn);
+    if (!survey) book.step(delta, focus, activeVehicle instanceof Vehicle, heat.stars, !!heat.respawn);
     if (phase !== book.phase && (book.phase === 'passed' || book.phase === 'failed')) audio.cue(book.phase);
-    audio.update(!survey && !!activeCar, activeCar?.speed ?? 0, drive.throttle);
-    const startStatus = survey ? 'unavailable' : book.startStatus(focus, !!activeCar);
+    audio.update(!survey && !!activeVehicle, activeVehicle?.speed ?? 0, drive.throttle);
+    const startStatus = survey ? 'unavailable' : book.startStatus(focus, activeVehicle instanceof Vehicle);
     jobKey.hidden = startStatus !== 'ready';
     const vehicleBinding = keyLabel(settings.keys.vehicle);
     const objective = startStatus === 'ready' ? `Press ${keyLabel(settings.keys.accept)} to accept this job.`
       : startStatus === 'needs-car' ? `Enter a car (${vehicleBinding}) to start the race.` : book.objective;
     if (survey) camera.getWorldDirection(mapForward);
-    else if (activeCar) mapForward.copy(activeCar.forward());
+    else if (activeVehicle) mapForward.copy(activeVehicle.forward());
     else mapForward.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-    wayfinding.update(book, focus, mapForward, (now - started) / 1000, objective, survey ? [] : police.positions);
-    city.update(focus.x, focus.z, (now - started) / 1000, sun);
-    const carLabel = activeCar
-      ? `${activeCar.label}  /  ${activeCar.speed >= 4 ? 'Slow to exit' : activeCar.exit(physics) ? vehicleBinding + ' Exit' : 'Exit blocked'}`
+    wayfinding.update(book, focus, mapForward, seconds, objective, survey ? [] : police.positions);
+    city.update(focus.x, focus.z, seconds, sun);
+    const vehicleLabel = activeVehicle
+      ? `${activeVehicle.label}  /  ${activeVehicle.speed >= 4 ? 'Slow to exit'
+        : activeVehicle.exit(physics) ? vehicleBinding + ' Exit'
+        : activeVehicle === boat ? 'Return to Sunwake Pier' : 'Exit blocked'}`
       : nearby ? `${vehicleBinding} Enter  /  ${nearby.label}` : '';
-    speedometer.hidden = survey || !activeCar;
-    const kmh = String(Math.round((activeCar?.speed ?? 0) * 3.6));
+    speedometer.hidden = survey || !activeVehicle;
+    const kmh = String(Math.round((activeVehicle?.speed ?? 0) * 3.6));
     if (speedValue.textContent !== kmh) speedValue.textContent = kmh;
-    vehicleInfo.hidden = survey || !carLabel;
-    if (vehicleInfo.textContent !== carLabel) vehicleInfo.textContent = carLabel;
+    vehicleInfo.hidden = survey || !vehicleLabel;
+    if (vehicleInfo.textContent !== vehicleLabel) vehicleInfo.textContent = vehicleLabel;
     const entry = districts[districtAt(focus.x, focus.z)];
-    const address = streetAt(focus.x, focus.z);
+    const address = activeVehicle === boat ? 'Glassreef Waters'
+      : focus.x >= pier.start && focus.x <= pier.end && Math.abs(focus.z - pier.z) < pier.halfWidth ? 'Sunwake Pier'
+      : streetAt(focus.x, focus.z);
     const localTime = `Local  ${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.floor(hour % 1 * 60)).padStart(2, '0')}`;
     if (district.textContent !== entry.name) {
       zone.textContent = entry.kind;
