@@ -66,8 +66,12 @@ class NearWalker {
       mesh = child;
       child.castShadow = true;
       child.receiveShadow = true;
-      child.computeBoundingSphere();
-      if (child.boundingSphere) child.boundingSphere.radius += .35;
+      if (!child.boundingSphere) {
+        const geometry = child.geometry;
+        if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+        child.boundingSphere = geometry.boundingSphere!.clone();
+        child.boundingSphere.radius += .35;
+      }
     });
     if (!mesh) throw new Error('Crowd near model is missing its skinned mesh');
     this.mesh = mesh;
@@ -196,10 +200,10 @@ export class Crowd {
     for (const tier of this.kit?.batches ?? []) for (const { mesh } of tier) mesh.count = 0;
   }
 
-  draw(walker: CrowdWalker, anchor: THREE.Group, eye: THREE.Vector3, yaw: number, speed: number, dt: number) {
+  draw(walker: CrowdWalker, anchor: THREE.Group, eye: THREE.Vector3, yaw: number, speed: number, dt: number, near: boolean) {
     if (!this.kit) return false;
     const { appearance } = walker;
-    walker.tier = crowdTier(anchor.position.distanceToSquared(eye), walker.tier);
+    walker.tier = near ? 0 : Math.max(1, crowdTier(anchor.position.distanceToSquared(eye), walker.tier));
     const turn = Math.atan2(Math.sin(yaw - walker.yaw), Math.cos(yaw - walker.yaw));
     walker.yaw += turn * (1 - Math.exp(-16 * dt));
     walker.elapsed += dt;
@@ -235,7 +239,11 @@ export class Crowd {
     for (const tier of this.kit?.batches ?? []) {
       for (const { mesh } of tier) {
         mesh.visible = mesh.count > 0;
-        if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.visible) {
+          mesh.instanceMatrix.clearUpdateRanges();
+          mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16);
+          mesh.instanceMatrix.needsUpdate = true;
+        }
       }
     }
   }

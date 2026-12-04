@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { airportContains, airportCutsRoad, padOnTile } from './aviation-sites';
 import { Avatar } from './avatar';
 import { Crowd, CrowdWalker } from './crowd';
-import { crowdLimit } from './crowd-profile';
+import { crowdLimit, nearCrowd, sidewalkTrack } from './crowd-profile';
 import { CITY_EDGE, TILE } from './districts';
 import { clearTurn, LaneDriver, LaneGraph, STOP_LINE, laneHeadway, lanePoint, sidewalkCrashDirection, sidewalkDirection, type Lane, type Point } from './lanes';
 import { pedestrianContact } from './pedestrian-impact';
@@ -151,9 +151,14 @@ export class StreetLife {
     spots.sort((a, b) => separation(a, focus) - separation(b, focus));
     for (const spot of spots) {
       if (this.walkers.length >= cap || separation(spot, focus) >= 102 ** 2) break;
-      const { x, z, axis, low, high } = spot;
-      if (airportContains(x, z) || this.walkers.some(w => separation(w.position, spot) < 6 ** 2)) continue;
-      this.spawnPedestrian(x, z, axis, low, high);
+      const { axis, low, high } = spot;
+      if (airportContains(spot.x, spot.z) || this.walkers.some(w => separation(w.position, spot) < 6 ** 2)) continue;
+      const across = axis === 'x' ? 'z' : 'x';
+      const track = sidewalkTrack(spot[across], coordinate => this.walkers.some(w =>
+        w.axis === axis && w.low < high && w.high > low && Math.abs(w.position[across] - coordinate) < .35));
+      if (track === undefined) continue;
+      spot[across] = track;
+      this.spawnPedestrian(spot.x, spot.z, axis, low, high);
     }
   }
 
@@ -249,6 +254,9 @@ export class StreetLife {
       for (const wheel of model.wheels) wheel.rotation.x += agent.speed * dt * 3.1;
     }
     this.crowd.begin();
+    const near = this.crowd.ready
+      ? nearCrowd(this.walkers, w => w.position.distanceToSquared(eye), w => w.visual.tier)
+      : undefined;
     for (const walker of this.walkers) {
       const { avatar, visual, position, axis, direction, pace, fleeing, low, high, down, fallYaw } = walker;
       const yaw = axis === 'x' ? -direction * Math.PI / 2 : direction > 0 ? Math.PI : 0;
@@ -260,7 +268,7 @@ export class StreetLife {
       avatar?.pose(position, yaw, speed, true, dt);
       pose.quaternion.set(Math.cos(fallYaw) * tilt, 0, -Math.sin(fallYaw) * tilt, Math.cos(lean / 2));
       pose.position.copy(position).y += .16 * Math.sin(lean);
-      if (this.crowd.draw(visual, pose, eye, yaw, speed, dt) && avatar) {
+      if (this.crowd.draw(visual, pose, eye, yaw, speed, dt, near?.has(walker) ?? false) && avatar) {
         avatar.group.removeFromParent();
         avatar.dispose();
         walker.avatar = null;

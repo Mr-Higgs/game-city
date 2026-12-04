@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { bodyCount, crowdAppearance, crowdLimit, crowdTier, variantCount } from './crowd-profile.ts';
+import { bodyCount, crowdAppearance, crowdLimit, crowdTier, nearCrowd, sidewalkTrack, variantCount } from './crowd-profile.ts';
 import { streetDensity } from './weather.ts';
 
 test('crowd seeds select all fitted combinations, with bounded height and varied movement', () => {
@@ -34,6 +34,22 @@ test('clock density scales to the selected preset without increasing the procedu
   assert.ok(crowdLimit(100, streetDensity(2).crowd, true) < 30);
   assert.equal(crowdLimit(100, streetDensity(17.5).crowd, false), 14);
   assert.equal(crowdLimit(100, streetDensity(2).crowd, false), 3);
+});
+
+test('only the four closest eligible walkers use skinning, with a buffer for existing near walkers', () => {
+  const walkers = [[12, 2], [8, 0], [5, 2], [14, 2], [13, 0], [24, 0], [17, 2]];
+  assert.deepEqual([...nearCrowd(walkers, w => w[0] ** 2, w => w[1])],
+    [walkers[2], walkers[1], walkers[4], walkers[0]]);
+});
+
+test('sidewalk tracks do not reuse occupied coordinates and stay on the pavers', () => {
+  const used = new Set();
+  for (const expected of [20, 19.4, 20.6, 19, 21]) {
+    const selected = sidewalkTrack(20, x => used.has(x));
+    assert.equal(selected, expected);
+    used.add(selected);
+  }
+  assert.equal(sidewalkTrack(20, x => used.has(x)), undefined);
 });
 
 test('crowd GLB contains all skinned variants and smaller static LODs with meshopt and KTX2', () => {

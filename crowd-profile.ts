@@ -25,6 +25,21 @@ export function crowdTier(distanceSquared: number, previous: number) {
   return 2;
 }
 
+export function nearCrowd<T>(
+  walkers: readonly T[], distanceSquared: (walker: T) => number, tierOf: (walker: T) => number,
+) {
+  return new Set(walkers.flatMap(walker => {
+    const distance = distanceSquared(walker);
+    const tier = tierOf(walker);
+    return crowdTier(distance, tier) === 0
+      ? [{ walker, distance: Math.sqrt(distance) - (tier === 0 ? 2 : 0) }] : [];
+  }).sort((a, b) => a.distance - b.distance).slice(0, 4).map(({ walker }) => walker));
+}
+
+export function sidewalkTrack(center: number, occupied: (coordinate: number) => boolean) {
+  return [0, -.6, .6, -1, 1].map(offset => center + offset).find(coordinate => !occupied(coordinate));
+}
+
 export function crowdLimit(preset: number, timeOfDay: number, mpfbReady: boolean) {
   return mpfbReady ? Math.round(preset * timeOfDay / peakStreetCrowd) : Math.min(preset, timeOfDay);
 }
