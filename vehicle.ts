@@ -214,7 +214,7 @@ export class ChaseCamera {
   }
 
   look(dx: number, dy: number) {
-    this.manualYaw = THREE.MathUtils.clamp(this.manualYaw + dx, -Math.PI, Math.PI);
+    this.manualYaw = THREE.MathUtils.clamp(this.manualYaw - dx, -Math.PI, Math.PI);
     this.manualPitch = THREE.MathUtils.clamp(this.manualPitch + dy, -.24, .45);
   }
 

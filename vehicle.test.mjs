@@ -98,12 +98,12 @@ test('the chase camera orbits, looks behind, and smoothly recenters', async () =
   update(1);
   const centered = camera.position.clone();
   update(40, -1);
-  assert.ok(camera.position.x > 3);
+  assert.ok(camera.position.x < -3, 'look left should orbit left like the on-foot camera');
   update(90);
   assert.ok(camera.position.distanceTo(centered) < .01);
   chase.look(.9, .25);
   update(40, 0, true);
-  assert.ok(camera.position.x < -3 && camera.position.y > centered.y + 1);
+  assert.ok(camera.position.x > 3 && camera.position.y > centered.y + 1, 'dragging right should orbit right like the on-foot camera');
   update(90);
   update(1, 0, false, true);
   assert.ok(camera.position.z < -5, 'look back should not flip in one frame');
