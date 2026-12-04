@@ -74,6 +74,8 @@ function model(color: number) {
   const blur = part(rotor, disc, new THREE.MeshBasicMaterial({
     color: 0x182932, side: THREE.DoubleSide, transparent: true, opacity: 0, depthWrite: false,
   }), 0, -.015, 0, 1, 1, 1);
+  blur.castShadow = false;
+  blur.receiveShadow = false;
   blur.rotation.x = -Math.PI / 2;
   for (let i = 0; i < 2; i++) {
     const blade = new THREE.Group();
