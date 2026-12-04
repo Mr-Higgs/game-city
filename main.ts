@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { airport, airportContains, helipads } from './aviation-sites';
 import { GameAudio } from './audio';
 import { addPierColliders, Boat, pier, pierModel } from './boat';
 import { City } from './city';
 import { CITY_EDGE, COAST, districtAt, districts, streetAt } from './districts';
 import { Heat, recklessSpeed } from './heat';
+import { Helicopter, type FlightInput } from './helicopter';
 import { Lighting } from './lighting';
 import { MissionBook, missions } from './missions';
 import { Physics } from './physics';
@@ -38,22 +40,25 @@ app.innerHTML = `
   </section>
   <div class="lower-hud">
     <div class="map-stack">
-      <canvas class="minimap" aria-label="North-up local map with mission waypoint, Sunwake Pier, and red patrol markers"></canvas>
+      <canvas class="minimap" aria-label="North-up local map with Sunwake Pier, Sunwake Airfield, helipads, mission waypoint, and patrol markers"></canvas>
       <section class="location" aria-label="Current location">
         <div class="zone"></div><div class="district"></div><div class="street"></div>
       </section>
     </div>
     <div class="vehicle-stack">
-      <div class="speedometer" aria-label="Speedometer" hidden><b>0</b><span>km/h</span></div>
+      <div class="speedometer" aria-label="Vehicle instruments" hidden><b>0</b><span>km/h</span><span class="altitude" hidden></span></div>
       <div class="vehicle-info" hidden></div>
     </div>
     <div class="help">
-      <span><kbd data-keys="forward left back right"></kbd> <span class="move-label">Move</span></span>
+      <span class="ground-move"><kbd data-keys="forward left back right"></kbd> <span class="move-label">Move</span></span>
       <span class="on-foot"><kbd data-keys="run"></kbd> Run</span>
       <span class="on-foot"><kbd data-keys="jump"></kbd> Jump</span>
       <span><kbd data-keys="lookLeft lookRight"></kbd> Look / Drag</span>
       <span class="in-vehicle" hidden><kbd data-keys="jump"></kbd> <span class="brake-label">Handbrake</span></span>
       <span class="look-behind" hidden><kbd data-keys="lookBehind"></kbd> Look back</span>
+      <span class="in-flight" hidden><kbd data-keys="forward back"></kbd> Pitch</span>
+      <span class="in-flight" hidden><kbd data-keys="left right"></kbd> Yaw</span>
+      <span class="in-flight" hidden><kbd data-keys="jump run"></kbd> Climb / descend</span>
       <span class="vehicle-key"><kbd data-keys="vehicle"></kbd> Vehicle</span>
       <span><kbd data-keys="jobs"></kbd> Jobs</span>
       <span class="job-key" hidden><kbd data-keys="accept"></kbd> Accept</span>
@@ -66,7 +71,7 @@ app.innerHTML = `
     <div class="menu-card">
       <div class="zone">The Sunwake Coast</div><h2 class="menu-title">Dade <em>City</em></h2>
       <div class="menu-home">
-        <p class="menu-description">Four districts. One coastline. Explore by road or water.</p>
+        <p class="menu-description">Four districts. One coastline. Explore by road, water, or air.</p>
         <ul class="quick-controls" aria-label="Quick controls">
           <li><kbd data-keys="forward left back right"></kbd> Move / drive</li>
           <li><kbd data-keys="lookLeft lookRight"></kbd> Look on foot (or drag)</li>
@@ -114,6 +119,9 @@ async function start() {
     new Vehicle('compact', physics.world, scene, 385.1, -154, 0),
   ];
   const chase = new ChaseCamera();
+  const helicopters = helipads.map(pad => new Helicopter(physics.world, scene, pad));
+  const flightCamera = new ChaseCamera({ height: 1.02, distance: 12.5, rise: 5.6, lead: 4.3 });
+  const flight: FlightInput = { yaw: 0, pitch: 0, collective: 0 };
   const drive: DriveInput = { steer: 0, throttle: 0, handbrake: false };
   const streetLife = new StreetLife(scene, physics.world);
   const heat = new Heat();
@@ -121,15 +129,22 @@ async function start() {
   const book = new MissionBook();
   const wayfinding = new Wayfinding(scene, app.querySelector<HTMLElement>('.job')!, app.querySelector<HTMLCanvasElement>('.minimap')!);
   const previousVelocity = new THREE.Vector2();
-  let activeVehicle: Vehicle | Boat | null = null;
+  type Ride = Vehicle | Boat | Helicopter;
+  let activeVehicle: Ride | null = null;
   let heatCar: Vehicle | null = null;
+  const playerFocus = () => activeVehicle?.position ?? player.position;
+  const vehicleCamera = (vehicle: Ride) => vehicle instanceof Helicopter ? flightCamera : chase;
+  const canBoard = (vehicle: Ride) => vehicle.position.distanceToSquared(player.position) < 8.3 ** 2
+    && (vehicle instanceof Helicopter ? vehicle.landed : vehicle instanceof Boat ? vehicle.canBoard(player.position) : true);
   const stepVehicles = () => {
-    const focus = activeVehicle?.position ?? player.position;
+    const dt = physics.world.timestep;
+    const focus = playerFocus();
     const activeCar = activeVehicle instanceof Vehicle ? activeVehicle : null;
-    for (const car of cars) car.step(car === activeCar ? drive : parked, physics.world.timestep);
-    boat.step(boat === activeVehicle ? drive : parked, physics.world.timestep);
-    police.step(physics.world.timestep, focus, heat.respawn ? 0 : heat.stars, activeCar);
-    streetLife.step(physics.world.timestep, focus, cars, police.traffic);
+    for (const car of cars) car.step(car === activeCar ? drive : parked, dt);
+    boat.step(boat === activeVehicle ? drive : parked, dt);
+    for (const helicopter of helicopters) helicopter.step(helicopter === activeVehicle ? flight : null, dt);
+    police.step(dt, focus, heat.respawn ? 0 : heat.stars, activeCar);
+    streetLife.step(dt, focus, cars, police.traffic, activeVehicle === null);
   };
   app.prepend(renderer.domElement);
 
@@ -143,10 +158,13 @@ async function start() {
   const brakeHint = app.querySelector<HTMLElement>('.in-vehicle')!;
   const brakeLabel = brakeHint.querySelector<HTMLElement>('.brake-label')!;
   const lookBehindHint = app.querySelector<HTMLElement>('.look-behind')!;
+  const flightHints = app.querySelectorAll<HTMLElement>('.in-flight');
+  const moveHint = app.querySelector<HTMLElement>('.ground-move')!;
   const vehicleKey = app.querySelector<HTMLElement>('.vehicle-key')!;
   const vehicleInfo = app.querySelector<HTMLElement>('.vehicle-info')!;
   const speedometer = app.querySelector<HTMLElement>('.speedometer')!;
   const speedValue = speedometer.querySelector('b')!;
+  const altitude = speedometer.querySelector<HTMLElement>('.altitude')!;
   const stars = app.querySelector<HTMLElement>('.stars')!;
   const heatStatus = app.querySelector<HTMLElement>('.heat-status')!;
   const arrestProgress = app.querySelector<HTMLProgressElement>('.arrest-progress')!;
@@ -250,7 +268,8 @@ async function start() {
   const direction = new THREE.Vector2();
   const mapForward = new THREE.Vector3();
   let survey = false;
-  let nearby: Vehicle | Boat | null = null;
+  let nearby: Ride | null = null;
+  const vehicles: readonly Ride[] = [...cars, boat, ...helicopters];
   let hour = 15.6;
   let previous = performance.now();
   const started = previous;
@@ -283,7 +302,7 @@ async function start() {
     if (!survey && menu.hidden && jobsBoard.hidden) {
       const dx = (event.clientX - pointerX) * .005;
       const dy = (event.clientY - pointerY) * .005;
-      if (activeVehicle) chase.look(dx, dy);
+      if (activeVehicle) vehicleCamera(activeVehicle).look(dx, dy);
       else player.look(dx, dy);
     }
     pointerX = event.clientX;
@@ -291,18 +310,22 @@ async function start() {
   });
   canvas.addEventListener('lostpointercapture', () => { pointer = -1; });
   function updateMode() {
-    mode.textContent = survey ? 'City Survey' : activeVehicle === boat ? 'Boating' : activeVehicle ? 'Driving' : 'Free Roam';
+    const flying = activeVehicle instanceof Helicopter;
+    mode.textContent = survey ? 'City Survey' : flying ? 'Flying' : activeVehicle === boat ? 'Boating' : activeVehicle ? 'Driving' : 'Free Roam';
     moveLabel.textContent = survey || !activeVehicle ? 'Move' : activeVehicle === boat ? 'Pilot' : 'Drive';
     footHints.forEach(hint => { hint.hidden = survey || activeVehicle !== null; });
-    brakeHint.hidden = survey || activeVehicle === null;
+    brakeHint.hidden = survey || activeVehicle === null || flying;
     brakeLabel.textContent = activeVehicle === boat ? 'Brake' : 'Handbrake';
     lookBehindHint.hidden = brakeHint.hidden;
+    flightHints.forEach(hint => { hint.hidden = survey || !flying; });
+    moveHint.hidden = !survey && flying;
     vehicleKey.hidden = survey;
   }
 
   function updateHeat(dt: number) {
-    const focus = activeVehicle?.position ?? player.position;
-    const detection = police.detection(focus);
+    const focus = playerFocus();
+    const detection = activeVehicle instanceof Helicopter && activeVehicle.altitude > 4
+      ? { seen: false, close: false } : police.detection(focus);
     const car = activeVehicle instanceof Vehicle ? activeVehicle : null;
     const speed = activeVehicle?.speed ?? player.movementSpeed;
     let impact = 0;
@@ -321,6 +344,7 @@ async function start() {
       police.reset();
       for (const car of cars) car.reset();
       boat.reset();
+      for (const helicopter of helicopters) helicopter.reset();
       updateMode();
     }
     const rating = '★'.repeat(heat.stars) + '☆'.repeat(5 - heat.stars);
@@ -376,8 +400,8 @@ async function start() {
       return;
     }
     if (!jobsBoard.hidden) return;
-    if (!event.repeat && event.code === settings.keys.accept && !survey &&
-      book.start(activeVehicle?.position ?? player.position, activeVehicle instanceof Vehicle)) {
+    if (!event.repeat && event.code === settings.keys.accept && !survey && !(activeVehicle instanceof Helicopter) &&
+      book.start(playerFocus(), activeVehicle instanceof Vehicle)) {
       audio.cue('start');
       if (book.selected.type === 'getaway') heat.raise(32, 'Harbor patrol alerted');
     }
@@ -388,24 +412,25 @@ async function start() {
     if (!event.repeat && event.code === settings.keys.time) hour = (hour + 4) % 24;
     if (!event.repeat && event.code === settings.keys.survey) {
       survey = !survey;
-      const focus = activeVehicle?.position ?? player.position;
+      const focus = playerFocus();
       if (survey) anchor.copy(focus);
       else city.update(focus.x, focus.z, 0, 1);
       chase.reset();
+      flightCamera.reset();
       updateMode();
     }
     if (event.code === settings.keys.vehicle && !event.repeat && !survey) {
       if (activeVehicle) {
-        const exit = activeVehicle.speed < 4 ? activeVehicle.exit(physics) : null;
+        const exit = activeVehicle instanceof Helicopter || activeVehicle.speed < 4 ? activeVehicle.exit(physics) : null;
         if (exit) {
           if (activeVehicle === boat) boat.moor();
           player.setOnFoot(exit, activeVehicle === boat ? Math.PI / 2 : activeVehicle.yaw + Math.PI);
           activeVehicle = null;
         }
-      } else if (nearby) {
+      } else if (nearby && canBoard(nearby)) {
         activeVehicle = nearby;
         player.setOnFoot(null);
-        chase.reset();
+        vehicleCamera(activeVehicle).reset();
       }
       updateMode();
     }
@@ -438,25 +463,30 @@ async function start() {
       drive.steer = heat.respawn ? 0 : right;
       drive.throttle = heat.respawn ? 0 : forward;
       drive.handbrake = !!heat.respawn || held('jump');
+      flight.yaw = drive.steer;
+      flight.pitch = drive.throttle;
+      flight.collective = heat.respawn ? 0 : Number(held('jump')) - Number(held('run'));
       const turn = Number(held('lookRight')) - Number(held('lookLeft'));
       if (!activeVehicle) player.look(turn * delta * 1.9, 0);
       player.update(delta, activeVehicle || heat.respawn ? 0 : right, activeVehicle || heat.respawn ? 0 : forward, held('run'), stepVehicles);
       for (const car of cars) car.sync();
+      for (const helicopter of helicopters) helicopter.sync(delta, helicopter === activeVehicle);
       streetLife.draw(delta);
       police.draw(delta);
-      if (activeVehicle) chase.update(camera, activeVehicle, physics, delta, { turn, dragging: pointer !== -1, behind: held('lookBehind') });
+      if (activeVehicle) vehicleCamera(activeVehicle).update(camera, activeVehicle, physics, delta, {
+        turn, dragging: pointer !== -1, behind: !(activeVehicle instanceof Helicopter) && held('lookBehind'),
+      });
       else {
         player.camera(camera);
         nearby = null;
         let distance = 8.3 * 8.3;
-        for (const car of cars) {
-          const next = car.position.distanceToSquared(player.position);
-          if (next < distance) {
-            nearby = car;
+        for (const vehicle of vehicles) {
+          const next = vehicle.position.distanceToSquared(player.position);
+          if (next < distance && canBoard(vehicle)) {
+            nearby = vehicle;
             distance = next;
           }
         }
-        if (boat.position.distanceToSquared(player.position) < distance && boat.canBoard(player.position)) nearby = boat;
       }
       updateHeat(delta);
       if (heat.respawn) keys.clear();
@@ -464,12 +494,13 @@ async function start() {
     const sun = lighting.update(hour, camera);
     const seconds = (now - started) / 1000;
     boat.sync(seconds);
-    const focus = survey ? anchor : activeVehicle?.position ?? player.position;
+    const focus = survey ? anchor : playerFocus();
+    const helicopter = activeVehicle instanceof Helicopter ? activeVehicle : null;
     const phase = book.phase;
-    if (!survey) book.step(delta, focus, activeVehicle instanceof Vehicle, heat.stars, !!heat.respawn);
+    if (!survey) book.step(delta, helicopter ? null : focus, activeVehicle instanceof Vehicle, heat.stars, !!heat.respawn);
     if (phase !== book.phase && (book.phase === 'passed' || book.phase === 'failed')) audio.cue(book.phase);
-    audio.update(!survey && !!activeVehicle, activeVehicle?.speed ?? 0, drive.throttle);
-    const startStatus = survey ? 'unavailable' : book.startStatus(focus, activeVehicle instanceof Vehicle);
+    audio.update(!survey && !!activeVehicle && !helicopter, activeVehicle?.speed ?? 0, drive.throttle);
+    const startStatus = survey || helicopter ? 'unavailable' : book.startStatus(focus, activeVehicle instanceof Vehicle);
     jobKey.hidden = startStatus !== 'ready';
     const vehicleBinding = keyLabel(settings.keys.vehicle);
     const objective = startStatus === 'ready' ? `Press ${keyLabel(settings.keys.accept)} to accept this job.`
@@ -480,11 +511,17 @@ async function start() {
     wayfinding.update(book, focus, mapForward, seconds, objective, survey ? [] : police.positions);
     city.update(focus.x, focus.z, seconds, sun);
     const vehicleLabel = activeVehicle
-      ? `${activeVehicle.label}  /  ${activeVehicle.speed >= 4 ? 'Slow to exit'
+      ? `${activeVehicle.label}  /  ${helicopter && !helicopter.landed ? 'Land to exit'
+        : !helicopter && activeVehicle.speed >= 4 ? 'Slow to exit'
         : activeVehicle.exit(physics) ? vehicleBinding + ' Exit'
         : activeVehicle === boat ? 'Return to Sunwake Pier' : 'Exit blocked'}`
       : nearby ? `${vehicleBinding} Enter  /  ${nearby.label}` : '';
     speedometer.hidden = survey || !activeVehicle;
+    altitude.hidden = !helicopter;
+    if (helicopter) {
+      const height = `${Math.round(helicopter.altitude)} m ALT`;
+      if (altitude.textContent !== height) altitude.textContent = height;
+    }
     const kmh = String(Math.round((activeVehicle?.speed ?? 0) * 3.6));
     if (speedValue.textContent !== kmh) speedValue.textContent = kmh;
     vehicleInfo.hidden = survey || !vehicleLabel;
@@ -492,6 +529,7 @@ async function start() {
     const entry = districts[districtAt(focus.x, focus.z)];
     const address = activeVehicle === boat ? 'Glassreef Waters'
       : focus.x >= pier.start && focus.x <= pier.end && Math.abs(focus.z - pier.z) < pier.halfWidth ? 'Sunwake Pier'
+      : airportContains(focus.x, focus.z) ? airport.name
       : streetAt(focus.x, focus.z);
     const localTime = `Local  ${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.floor(hour % 1 * 60)).padStart(2, '0')}`;
     if (district.textContent !== entry.name) {

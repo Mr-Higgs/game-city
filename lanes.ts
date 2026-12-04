@@ -40,7 +40,7 @@ export class LaneGraph {
   readonly lanes: Lane[] = [];
   readonly nodes: Junction[] = [];
 
-  constructor(edge: number, tile: number, lastRoadX: number) {
+  constructor(edge: number, tile: number, lastRoadX: number, closed?: (x: number, z: number, nextX: number, nextZ: number) => boolean) {
     const columns = Math.floor((lastRoadX + edge - 6) / tile) + 1;
     const rows = Math.floor(2 * edge / tile);
     for (let row = 0; row < rows; row++) for (let col = 0; col < columns; col++) {
@@ -53,6 +53,7 @@ export class LaneGraph {
       for (const [dx, dz] of [[1, 0], [0, -1], [-1, 0], [0, 1]]) {
         if (col + dx < 0 || col + dx >= columns || row + dz < 0 || row + dz >= rows) continue;
         const to = this.nodes[from.id + dx + dz * columns];
+        if (closed?.(from.x, from.z, to.x, to.z)) continue;
         const lane = { from, to, dx, dz, distance: tile };
         from.exits.push(lane);
         this.lanes.push(lane);

@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
+import { airportContains, airportCutsRoad } from './aviation-sites';
 import { CITY_EDGE, TILE } from './districts';
 import { clearTurn, LaneDriver, LaneGraph, STOP_LINE, laneHeadway, lanePoint, sidewalkCrashDirection, sidewalkDirection, type Lane, type Point } from './lanes';
 import { Avatar } from './player';
@@ -13,7 +14,7 @@ const clothes = [0x5b9c91, 0xe9bf69, 0x9a7691, 0x557eab, 0xe8a596, 0x83a980];
 const separation = (a: Point, b: Point) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 
 export class StreetLife {
-  readonly graph = new LaneGraph(CITY_EDGE, TILE, 390);
+  readonly graph = new LaneGraph(CITY_EDGE, TILE, 390, airportCutsRoad);
   private readonly scene: THREE.Scene;
   private readonly world: RAPIER.World;
   private readonly autos: Auto[] = [];
@@ -105,6 +106,7 @@ export class StreetLife {
       const x = col + dx + 14.4;
       const z = row + dz + 26 + this.next % 21;
       if (x < -CITY_EDGE || x > 401 || z < -CITY_EDGE || z > CITY_EDGE - 15) continue;
+      if (airportContains(x, z)) continue;
       if (this.walkers.some(w => separation(w.position, { x, z }) < 11 ** 2)) continue;
       this.spawnPedestrian(x, z, 'z', row + dz + 17, row + dz + 60);
     }
@@ -119,13 +121,13 @@ export class StreetLife {
     }
   }
 
-  step(dt: number, focus: Point, cars: readonly Vehicle[], patrols: readonly { readonly position: Point; readonly speed: number }[]) {
+  step(dt: number, focus: Point, cars: readonly Vehicle[], patrols: readonly { readonly position: Point; readonly speed: number }[],
+    onFoot: boolean) {
     this.scan -= dt;
     if (this.scan <= 0) {
       this.scan = .8;
       this.populate(focus, cars);
     }
-    const onFoot = cars.every(car => car.position !== focus);
     const actorObstacles = [...cars, ...patrols].map(car => car.position);
     const playerObstacles: Point[] = onFoot ? [...actorObstacles, focus] : actorObstacles;
     for (const auto of this.autos) {

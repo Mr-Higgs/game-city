@@ -201,6 +201,7 @@ export class ChaseCamera {
   private readonly smooth = new THREE.Vector3();
   private readonly target = new THREE.Vector3();
   private readonly direction = new THREE.Vector3();
+  private readonly rig: { height: number; distance: number; rise: number; lead: number };
   private ready = false;
   private heading = 0;
   private manualYaw = 0;
@@ -208,11 +209,14 @@ export class ChaseCamera {
   private orbitYaw = 0;
   private orbitPitch = 0;
 
+  constructor(rig = { height: .95, distance: 6.1, rise: 2.65, lead: 1.6 }) {
+    this.rig = rig;
+  }
+
   reset() {
     this.ready = false;
     this.manualYaw = this.manualPitch = this.orbitYaw = this.orbitPitch = 0;
   }
-
   look(dx: number, dy: number) {
     this.manualYaw = THREE.MathUtils.clamp(this.manualYaw - dx, -Math.PI, Math.PI);
     this.manualPitch = THREE.MathUtils.clamp(this.manualPitch + dy, -.24, .45);
@@ -221,7 +225,7 @@ export class ChaseCamera {
   update(camera: THREE.PerspectiveCamera, vehicle: Pick<Vehicle, 'position' | 'yaw' | 'speed' | 'body'>, physics: Physics, dt: number,
     look?: { turn: number; dragging: boolean; behind: boolean }) {
     this.target.copy(vehicle.position);
-    this.target.y += .95;
+    this.target.y += this.rig.height;
     if (!this.ready) {
       this.ready = true;
       this.smooth.copy(this.target);
@@ -238,8 +242,8 @@ export class ChaseCamera {
     this.orbitPitch = THREE.MathUtils.damp(this.orbitPitch, this.manualPitch, 8, dt);
     const yaw = this.heading + this.orbitYaw;
     const speed = vehicle.speed;
-    const back = 6.1 + speed * .045;
-    const up = 2.65 + speed * .016;
+    const back = this.rig.distance + speed * .045;
+    const up = this.rig.rise + speed * .016;
     const pitch = Math.atan2(up, back) + this.orbitPitch;
     const radius = Math.hypot(back, up);
     const horizontal = Math.cos(pitch) * radius;
@@ -250,7 +254,7 @@ export class ChaseCamera {
     if (length > 0) this.direction.multiplyScalar(1 / length);
     const distance = physics.chaseCameraDistance(this.target, this.direction, length, vehicle.body);
     camera.position.copy(this.target).addScaledVector(this.direction, distance);
-    const lead = 1.6 + speed * .045;
+    const lead = this.rig.lead + speed * .045;
     this.target.x += sin * lead;
     this.target.z += cos * lead;
     camera.lookAt(this.target);

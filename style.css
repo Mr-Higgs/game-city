@@ -110,6 +110,7 @@ body { margin: 0; overflow: hidden; }
 }
 .speedometer b { color: #ffc9a3; font: 400 38px Georgia, serif; }
 .speedometer span { font-size: 11px; }
+.speedometer .altitude { margin-left: 4px; padding-left: 9px; border-left: 1px solid #fff2d27a; }
 .game-menu {
   position: absolute; z-index: 4; inset: 0; display: grid; place-items: center;
   padding: 24px; background: linear-gradient(115deg, #0d2029f7 8%, #1b3945c8 50%, #142b3875);

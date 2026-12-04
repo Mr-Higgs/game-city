@@ -67,7 +67,7 @@ export class MissionBook {
     if (this.phase === 'active') return this.selected.route[this.next];
   }
 
-  step(dt: number, at: Point, driving: boolean, heat: number, busted: boolean) {
+  step(dt: number, at: Point | null, driving: boolean, heat: number, busted: boolean) {
     if (this.phase !== 'active') return;
     this.remaining = Math.max(0, this.remaining - dt);
     if (busted || this.remaining <= 0) {
@@ -80,7 +80,7 @@ export class MissionBook {
       return;
     }
     const target = this.target;
-    if (target && (this.selected.type !== 'race' || driving) && distanceTo(at, target) < 8) {
+    if (at && target && (this.selected.type !== 'race' || driving) && distanceTo(at, target) < 8) {
       if (++this.next === this.selected.route.length) this.phase = 'passed';
     }
   }

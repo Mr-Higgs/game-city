@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { CHUNK, CITY_EDGE, COAST, TILE, chunkWindow, districtAt, districts, type District } from './districts';
+import { airportScenery, landingPad } from './aviation-scenery.ts';
+import { airportTile, padOnTile } from './aviation-sites.ts';
+import { CHUNK, CITY_EDGE, COAST, TILE, chunkWindow, districtAt, districts, type District } from './districts.ts';
 
 type Shape = 'box' | 'trunk' | 'leaf' | 'round' | 'peak' | 'sign';
 type Surface = 'solid' | 'glass' | 'glow';
@@ -182,6 +184,10 @@ function waterfront(s: Stamps, x: number, z: number, random: () => number) {
 }
 
 function gridTile(s: Stamps, x: number, z: number) {
+  if (airportTile(x, z)) {
+    airportScenery(s, x, z);
+    return;
+  }
   const district = districtAt(x + 32, z + 32);
   const random = rng(x, z);
   if (x >= 384) waterfront(s, x, z, random);
@@ -190,6 +196,12 @@ function gridTile(s: Stamps, x: number, z: number) {
   const lot = coast ? 25 : 50;
   s.box(asphalt, x + 6, -.058, z + 38, 12, .12, 52);
   s.box(asphalt, x + (coast ? 18 : 32), -.058, z + 6, coast ? 36 : TILE, .12, 12);
+  const pad = padOnTile(x, z);
+  if (pad) {
+    s.box(coast ? sand : grass, x + 12 + lot / 2, .012, z + 38, lot, .04, 52);
+    landingPad(s, pad.x, pad.z);
+    return;
+  }
   s.solid(concrete, x + 12 + lot / 2, -.03, z + 38, lot, .24, 52);
   const ground = district === 'ember' ? 0xa8a69a : district === 'reef' ? 0xe0c8a4 : grass;
   s.box(ground, x + 15 + (lot - 6) / 2, .035, z + 38, lot - 6, .12, 46);
