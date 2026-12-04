@@ -28,6 +28,8 @@ export function duskLights(hour: number) {
   return time < 12 ? 1 - smooth((time - 5.5) / 1.1) : smooth((time - 17.25) / 1.15);
 }
 
+export const peakStreetCrowd = 14;
+
 export function streetDensity(hour: number) {
   const time = normalizedHour(hour);
   const morning = 1 - smooth(Math.abs(time - 8) / 3.2);
@@ -35,7 +37,7 @@ export function streetDensity(hour: number) {
   const daytime = smooth((time - 6) / 4) * (1 - smooth((time - 19) / 4));
   return {
     traffic: Math.round(4 + 8 * Math.max(morning, evening, daytime * .64)),
-    crowd: Math.round(3 + 11 * Math.max(daytime * .86, evening)),
+    crowd: Math.round(3 + (peakStreetCrowd - 3) * Math.max(daytime * .86, evening)),
   };
 }
 

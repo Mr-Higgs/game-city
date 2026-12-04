@@ -147,7 +147,7 @@ async function start() {
   const flightCamera = new ChaseCamera({ height: 1.02, distance: 12.5, rise: 5.6, lead: 4.3 });
   const flight: FlightInput = { bank: 0, pitch: 0, collective: 0 };
   const drive: DriveInput = { steer: 0, throttle: 0, handbrake: false };
-  const streetLife = new StreetLife(scene, physics.world);
+  const streetLife = new StreetLife(scene, physics.world, renderer);
   const heat = new Heat();
   const police = new Police(scene, physics.world, streetLife.graph);
   const book = new MissionBook();
@@ -201,6 +201,7 @@ async function start() {
   const resize = () => {
     const preset = qualityLevels[settings.quality];
     artTextures.cap = preset.textureCap;
+    streetLife.pedestrianCap = preset.npcCap;
     camera.aspect = app.clientWidth / app.clientHeight;
     camera.updateProjectionMatrix();
     lighting.setShadows(preset.cascades, preset.shadowSize);
