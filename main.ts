@@ -27,10 +27,11 @@ app.innerHTML = `
   <div class="vehicle-info" hidden></div>
   <div class="speedometer" aria-label="Speedometer" hidden><b>0</b><span>km/h</span></div>
   <section class="heat" aria-label="Wanted level">
-    <div class="stars"></div><div class="heat-status"></div>
+    <div class="stars"></div><div class="heat-status" aria-live="polite"></div>
+    <progress class="arrest-progress" aria-label="Detention progress" max="1" value="0" hidden></progress>
   </section>
   <div class="busted" hidden><strong>Busted</strong><span>Returning to Glassreef Strand</span></div>
-  <canvas class="minimap" aria-label="North-up local map with mission waypoint"></canvas>
+  <canvas class="minimap" aria-label="North-up local map with mission waypoint and red patrol markers"></canvas>
   <section class="job" aria-label="Mission objective">
     <div class="job-status"></div><h2 class="job-name"></h2><p class="job-objective"></p>
   </section>
@@ -118,6 +119,7 @@ async function start() {
   const speedValue = speedometer.querySelector('b')!;
   const stars = app.querySelector<HTMLElement>('.stars')!;
   const heatStatus = app.querySelector<HTMLElement>('.heat-status')!;
+  const arrestProgress = app.querySelector<HTMLProgressElement>('.arrest-progress')!;
   const busted = app.querySelector<HTMLElement>('.busted')!;
   const jobsBoard = app.querySelector<HTMLElement>('.jobs-board')!;
   const jobKey = app.querySelector<HTMLElement>('.job-key')!;
@@ -255,7 +257,10 @@ async function start() {
     }
     const rating = '★'.repeat(heat.stars) + '☆'.repeat(5 - heat.stars);
     if (stars.textContent !== rating) stars.textContent = rating;
-    if (heatStatus.textContent !== heat.status) heatStatus.textContent = heat.status;
+    const status = heat.status;
+    if (heatStatus.textContent !== status) heatStatus.textContent = status;
+    arrestProgress.hidden = status !== 'Being detained';
+    if (!arrestProgress.hidden) arrestProgress.value = heat.arrestProgress;
     busted.hidden = !heat.respawn;
   }
 
@@ -384,7 +389,7 @@ async function start() {
     audio.update(!survey && !!activeCar, activeCar?.speed ?? 0, drive.throttle);
     const canStart = !survey && book.phase === 'offer' && distanceTo(focus, book.selected.start) <= 9;
     jobKey.hidden = !canStart;
-    wayfinding.update(book, focus, activeCar ? Math.PI + activeCar.yaw : player.yaw, (now - started) / 1000, canStart);
+    wayfinding.update(book, focus, activeCar ? Math.PI + activeCar.yaw : player.yaw, (now - started) / 1000, canStart, survey ? [] : police.positions);
     city.update(focus.x, focus.z, (now - started) / 1000, sun);
     const vehicleBinding = keyLabel(settings.keys.vehicle);
     const carLabel = activeCar

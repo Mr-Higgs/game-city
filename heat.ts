@@ -1,12 +1,16 @@
+const arrestTime = 2.7;
+
 export class Heat {
   points = 0;
   arrest = 0;
   respawn = 0;
   private unseen = 0;
+  private seen = false;
   private lastCrash = 0;
   reason = '';
 
   get stars() { return Math.min(5, Math.ceil(this.points / 24)); }
+  get arrestProgress() { return Math.min(1, this.arrest / arrestTime); }
 
   raise(points: number, reason: string) {
     if (this.respawn) return;
@@ -31,6 +35,7 @@ export class Heat {
     } else if (reckless) {
       this.raise(dt * (speed > 23 ? 12 : 8), 'Reckless driving');
     }
+    this.seen = seen;
     if (seen || reckless) this.unseen = 0;
     else if (this.points) {
       this.unseen += dt;
@@ -38,19 +43,23 @@ export class Heat {
     }
     if (this.points && close && speed < (driving ? 3.4 : 6)) this.arrest += dt;
     else this.arrest = Math.max(0, this.arrest - dt * 2);
-    if (this.arrest > 2.7) this.respawn = 2.35;
+    if (this.arrest > arrestTime) this.respawn = 2.35;
     return false;
   }
 
   reset() {
     this.points = this.arrest = this.respawn = this.unseen = this.lastCrash = 0;
+    this.seen = false;
     this.reason = '';
   }
 
   get status() {
     if (this.respawn) return 'Busted';
+    if (!this.points) return 'Clear';
     if (this.arrest > .25) return 'Being detained';
-    if (this.unseen > 6 && this.points) return 'Laying low';
-    return this.points ? this.reason : 'Clear';
+    if (this.seen) return 'Patrol has spotted you';
+    if (this.unseen > 6) return 'Laying low';
+    if (this.unseen > 0) return 'Out of patrol sight';
+    return this.reason;
   }
 }

@@ -38,3 +38,34 @@ test('a nearby patrol can detain a walking player but not a sprinting player', (
   for (let i = 0; i < 30; i++) heat.step(.1, 4.55, 0, false, true, true, false);
   assert.equal(heat.status, 'Busted');
 });
+
+test('wanted status distinguishes being spotted, breaking sight and cooling off', () => {
+  const heat = new Heat();
+  heat.raise(32, 'Harbor patrol alerted');
+  assert.equal(heat.status, 'Harbor patrol alerted');
+  heat.step(.1, 15, 0, false, true, false);
+  assert.equal(heat.status, 'Patrol has spotted you');
+  heat.step(5, 15, 0, false, false, false);
+  assert.equal(heat.status, 'Out of patrol sight');
+  assert.equal(heat.points, 32);
+  heat.step(1.1, 15, 0, false, false, false);
+  assert.equal(heat.status, 'Laying low');
+  assert.ok(heat.points < 32);
+  heat.step(.1, 15, 0, false, true, false);
+  assert.equal(heat.status, 'Patrol has spotted you');
+  heat.reset();
+  assert.equal(heat.status, 'Clear');
+});
+
+test('detention progress fills toward arrest and drains when the player moves', () => {
+  const heat = new Heat();
+  heat.raise(8, 'Reported');
+  heat.step(.9, 0, 0, false, true, true);
+  assert.equal(heat.arrestProgress, 1 / 3);
+  heat.step(.5, 8, 0, false, true, true);
+  assert.equal(heat.arrestProgress, 0);
+  heat.step(2.8, 0, 0, false, true, true);
+  assert.equal(heat.arrestProgress, 1);
+  heat.step(2.4, 0, 0, false, false, false);
+  assert.equal(heat.arrestProgress, 0);
+});
