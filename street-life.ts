@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { CITY_EDGE, TILE } from './districts';
 import { LaneDriver, LaneGraph, STOP_LINE, lanePoint, sidewalkDirection, type Lane, type Point } from './lanes';
 import { Avatar } from './player';
-import { carModel, carTypes, type CarType, type Vehicle } from './vehicle';
+import { addCarColliders, carModel, type CarType, type Vehicle } from './vehicle';
 
 type Auto = { agent: LaneDriver; body: RAPIER.RigidBody; model: ReturnType<typeof carModel>; seed: number };
 type Walker = { avatar: Avatar; position: THREE.Vector3; axis: 'x' | 'z'; low: number; high: number; direction: number; pace: number; fleeing: number };
@@ -31,13 +31,12 @@ export class StreetLife {
   private spawnCar(lane: Lane, progress: number) {
     const seed = this.next++;
     const type = models[seed % models.length];
-    const { w, d } = carTypes[type];
     const agent = new LaneDriver(lane, progress, seed);
     const rotation = { x: 0, y: Math.sin(agent.yaw / 2), z: 0, w: Math.cos(agent.yaw / 2) };
     const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
       .setTranslation(agent.position.x, .57, agent.position.z)
       .setRotation(rotation));
-    this.world.createCollider(RAPIER.ColliderDesc.cuboid(w * .48, .24, d * .49).setFriction(.38), body);
+    addCarColliders(this.world, body, type);
     const model = carModel(type, carColors[seed % carColors.length]);
     this.scene.add(model.group, model.shadow);
     this.autos.push({ agent, body, model, seed });

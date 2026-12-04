@@ -20,6 +20,9 @@ const alloy = new THREE.MeshLambertMaterial({ color: 0xb9bdbc });
 const headlamp = new THREE.MeshLambertMaterial({ color: 0xffe1a2, emissive: 0xffc75c, emissiveIntensity: .3 });
 const taillamp = new THREE.MeshLambertMaterial({ color: 0xc73d41, emissive: 0xc73d41, emissiveIntensity: .3 });
 const finishes = new Map<number, THREE.MeshLambertMaterial>();
+const roofCenter = (cabin: number) => .33 + cabin * .68;
+const roofHeight = .105;
+const cabinDepth = (type: CarType) => type === 'wagon' ? .61 : .46;
 const box = (parent: THREE.Group, material: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) => {
   const mesh = new THREE.Mesh(cube, material);
   mesh.position.set(x, y, z);
@@ -36,8 +39,8 @@ export function carModel(type: CarType, color = carTypes[type].color) {
   box(group, rubber, 0, -.14, 0, w * .94, .2, d * .99);
   box(group, paint, 0, .05, 0, w, .36, d);
   box(group, paint, 0, .23, d * .305, w * .95, .19, d * .36);
-  box(group, glass, 0, .31 + cabin * .31, -d * .09, w * .87, cabin * .73, d * (type === 'wagon' ? .61 : .46));
-  box(group, paint, 0, .33 + cabin * .68, -d * .1, w * .81, .105, d * (type === 'wagon' ? .58 : .38));
+  box(group, glass, 0, .31 + cabin * .31, -d * .09, w * .87, cabin * .73, d * cabinDepth(type));
+  box(group, paint, 0, roofCenter(cabin), -d * .1, w * .81, roofHeight, d * (type === 'wagon' ? .58 : .38));
   box(group, paint, 0, .31 + cabin * .27, -d * .115, w * .882, cabin * .57, .105);
   box(group, alloy, 0, -.075, -d / 2, w * .8, .095, .09);
   box(group, alloy, 0, -.075, d / 2, w * .82, .095, .09);
@@ -62,6 +65,15 @@ export function carModel(type: CarType, color = carTypes[type].color) {
   return { group, wheels, shadow };
 }
 
+export function addCarColliders(world: RAPIER.World, body: RAPIER.RigidBody, type: CarType) {
+  const { w, d, cabin, mass } = carTypes[type];
+  const bodyTop = .23;
+  const roofTop = roofCenter(cabin) + roofHeight / 2;
+  world.createCollider(RAPIER.ColliderDesc.cuboid(w * .48, bodyTop, d * .49).setMass(mass).setFriction(.3), body);
+  world.createCollider(RAPIER.ColliderDesc.cuboid(w * .435, (roofTop - bodyTop) / 2, d * cabinDepth(type) / 2)
+    .setTranslation(0, (bodyTop + roofTop) / 2, -d * .09).setDensity(0).setFriction(.3), body);
+}
+
 export class Vehicle {
   readonly type: CarType;
   readonly position = new THREE.Vector3();
@@ -79,7 +91,7 @@ export class Vehicle {
 
   constructor(type: CarType, world: RAPIER.World, scene: THREE.Scene, x: number, z: number, yaw: number) {
     this.type = type;
-    const { w, d, mass } = carTypes[type];
+    const { w, d } = carTypes[type];
     this.yaw = yaw;
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(x, .61, z)
@@ -89,7 +101,7 @@ export class Vehicle {
       .setAngularDamping(2.4)
       .enabledRotations(false, true, false)
       .setCcdEnabled(true));
-    world.createCollider(RAPIER.ColliderDesc.cuboid(w * .48, .23, d * .49).setMass(mass).setFriction(.3), this.body);
+    addCarColliders(world, this.body, type);
     this.controller = world.createVehicleController(this.body);
     this.controller.indexUpAxis = 1;
     this.controller.setIndexForwardAxis = 2;

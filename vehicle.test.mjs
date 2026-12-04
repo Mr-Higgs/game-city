@@ -1,7 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { Scene } from 'three';
-import { Physics, STEP } from './physics.ts';
+import { CAPSULE_BASE, Physics, STEP } from './physics.ts';
 import { Vehicle, carTypes, parked } from './vehicle.ts';
 
 test('cars accelerate, steer, brake, and reverse on the same Rapier world', async () => {
@@ -26,4 +26,19 @@ test('cars accelerate, steer, brake, and reverse on the same Rapier world', asyn
   const velocity = car.body.linvel();
   const heading = car.forward();
   assert.ok(velocity.x * heading.x + velocity.z * heading.z < -1);
+});
+
+test('the player lands on the rendered roof rather than inside a parked car', async () => {
+  const physics = await Physics.create(20, 20, -40, 40, 40);
+  const car = new Vehicle('coupe', physics.world, new Scene(), 0, 0, 0);
+  const step = () => physics.step(0, 0, () => car.step(parked, STEP));
+  for (let i = 0; i < 30; i++) step();
+  const { d, cabin } = carTypes.coupe;
+  physics.setOnFoot({ x: 0, y: 3, z: -d * .1 });
+  for (let i = 0; i < 90; i++) step();
+  car.sync();
+  const renderedRoof = car.position.y + .33 + cabin * .68 + .105 / 2;
+  const feet = physics.translation().y - CAPSULE_BASE;
+  assert.equal(physics.grounded, true);
+  assert.ok(feet >= renderedRoof - .001 && feet < renderedRoof + .06, `feet: ${feet}, roof: ${renderedRoof}`);
 });
