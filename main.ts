@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GameAudio } from './audio';
 import { City } from './city';
 import { CITY_EDGE, COAST, districtAt, districts, streetAt } from './districts';
 import { Heat } from './heat';
@@ -7,6 +8,7 @@ import { MissionBook, distanceTo, missions } from './missions';
 import { Physics } from './physics';
 import { Player } from './player';
 import { Police } from './police';
+import { actions, actionNames, keyLabel, qualityLevels, Settings, type Action } from './settings';
 import { StreetLife } from './street-life';
 import { ChaseCamera, Vehicle, parked, type DriveInput } from './vehicle';
 import { Wayfinding } from './wayfinding';
@@ -23,6 +25,7 @@ app.innerHTML = `
     <div class="zone"></div><div class="district"></div><div class="street"></div>
   </section>
   <div class="vehicle-info" hidden></div>
+  <div class="speedometer" aria-label="Speedometer" hidden><b>0</b><span>km/h</span></div>
   <section class="heat" aria-label="Wanted level">
     <div class="stars"></div><div class="heat-status"></div>
   </section>
@@ -38,23 +41,40 @@ app.innerHTML = `
     </div>
   </section>
   <div class="help">
-    <span><kbd>WASD</kbd> Move</span>
-    <span class="on-foot"><kbd>Shift</kbd> Run</span>
-    <span class="on-foot"><kbd>Space</kbd> Jump</span>
-    <span class="on-foot"><kbd>Drag / Q E</kbd> Look</span>
-    <span class="in-car" hidden><kbd>Space</kbd> Handbrake</span>
-    <span class="vehicle-key"><kbd>F</kbd> Vehicle</span>
-    <span><kbd>M</kbd> Jobs</span>
-    <span class="job-key" hidden><kbd>J</kbd> Accept</span>
-    <span><kbd>V</kbd> View</span>
-    <span><kbd>T</kbd> Time</span>
+    <span><kbd data-keys="forward left back right"></kbd> Move</span>
+    <span class="on-foot"><kbd data-keys="run"></kbd> Run</span>
+    <span class="on-foot"><kbd data-keys="jump"></kbd> Jump</span>
+    <span class="on-foot"><kbd data-keys="lookLeft lookRight"></kbd> Look / Drag</span>
+    <span class="in-car" hidden><kbd data-keys="jump"></kbd> Handbrake</span>
+    <span class="vehicle-key"><kbd data-keys="vehicle"></kbd> Vehicle</span>
+    <span><kbd data-keys="jobs"></kbd> Jobs</span>
+    <span class="job-key" hidden><kbd data-keys="accept"></kbd> Accept</span>
+    <span><kbd data-keys="survey"></kbd> View</span>
+    <span><kbd data-keys="time"></kbd> Time</span>
+    <span><kbd>Esc</kbd> Pause</span>
   </div>
+  <section class="game-menu" aria-label="Game menu">
+    <div class="menu-card">
+      <div class="zone">The Sunwake Coast</div><h2 class="menu-title">Dade <em>City</em></h2>
+      <div class="menu-home"><p class="menu-description">Four districts. Three cars. One coastline.</p><button class="play" disabled>Play</button><button class="open-settings">Settings</button></div>
+      <div class="settings-panel" hidden>
+        <label>Graphics quality <select class="quality"><option value="performance">Performance</option><option value="balanced">Balanced</option><option value="high">High</option></select></label>
+        <label>Synth audio <input class="sound" type="checkbox"></label>
+        <div class="bindings">${actionNames.map(action => `<label>${actions[action][0]} <button data-bind="${action}"></button></label>`).join('')}</div>
+        <p class="bind-status" aria-live="polite"></p>
+        <button class="settings-back">Back</button>
+      </div>
+    </div>
+  </section>
   <p class="error" role="alert" hidden></p>
 `;
 
 async function start() {
+  const settings = new Settings();
+  settings.load();
+  const audio = new GameAudio();
+  audio.enabled = settings.audio;
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(54, 1, .2, 1300);
   const city = new City();
@@ -94,6 +114,8 @@ async function start() {
   const driveHints = app.querySelectorAll<HTMLElement>('.in-car');
   const vehicleKey = app.querySelector<HTMLElement>('.vehicle-key')!;
   const vehicleInfo = app.querySelector<HTMLElement>('.vehicle-info')!;
+  const speedometer = app.querySelector<HTMLElement>('.speedometer')!;
+  const speedValue = speedometer.querySelector('b')!;
   const stars = app.querySelector<HTMLElement>('.stars')!;
   const heatStatus = app.querySelector<HTMLElement>('.heat-status')!;
   const busted = app.querySelector<HTMLElement>('.busted')!;
@@ -101,6 +123,7 @@ async function start() {
   const jobKey = app.querySelector<HTMLElement>('.job-key')!;
   const jobButtons = Array.from(jobsBoard.querySelectorAll<HTMLButtonElement>('[data-mission]'));
   const resize = () => {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5) * qualityLevels[settings.quality]);
     renderer.setSize(app.clientWidth, app.clientHeight);
     camera.aspect = app.clientWidth / app.clientHeight;
     camera.updateProjectionMatrix();
@@ -110,6 +133,61 @@ async function start() {
 
   const anchor = new THREE.Vector3(367, 0, -125);
   const keys = new Set<string>();
+  const held = (action: Action) => keys.has(settings.keys[action])
+    || (action === 'run' && settings.keys.run === 'ShiftLeft' && !actionNames.some(name => settings.keys[name] === 'ShiftRight') && keys.has('ShiftRight'));
+  const menu = app.querySelector<HTMLElement>('.game-menu')!;
+  const menuTitle = menu.querySelector<HTMLElement>('.menu-title')!;
+  const home = menu.querySelector<HTMLElement>('.menu-home')!;
+  const settingsPanel = menu.querySelector<HTMLElement>('.settings-panel')!;
+  const play = menu.querySelector<HTMLButtonElement>('.play')!;
+  const quality = menu.querySelector<HTMLSelectElement>('.quality')!;
+  const sound = menu.querySelector<HTMLInputElement>('.sound')!;
+  const bindStatus = menu.querySelector<HTMLElement>('.bind-status')!;
+  const bindingButtons = menu.querySelectorAll<HTMLButtonElement>('[data-bind]');
+  let binding: Action | null = null;
+  let playing = false;
+  const refreshBindings = () => {
+    app.querySelectorAll<HTMLElement>('[data-keys]').forEach(hint => {
+      hint.textContent = (hint.dataset.keys!.split(' ') as Action[]).map(action => keyLabel(settings.keys[action])).join(' ');
+    });
+    bindingButtons.forEach(button => { button.textContent = keyLabel(settings.keys[button.dataset.bind as Action]); });
+  };
+  const setSettings = (open: boolean) => {
+    home.hidden = open;
+    settingsPanel.hidden = !open;
+    binding = null;
+    bindStatus.textContent = '';
+    menuTitle.innerHTML = open ? 'Settings' : playing ? 'Paused' : 'Dade <em>City</em>';
+    if (open) quality.focus();
+    else play.focus();
+  };
+  play.disabled = false;
+  play.addEventListener('click', () => {
+    playing = true;
+    play.textContent = 'Resume';
+    menu.hidden = true;
+    window.document.activeElement instanceof HTMLElement && window.document.activeElement.blur();
+    audio.unlock();
+  });
+  menu.querySelector('.open-settings')!.addEventListener('click', () => setSettings(true));
+  menu.querySelector('.settings-back')!.addEventListener('click', () => setSettings(false));
+  quality.value = settings.quality;
+  quality.addEventListener('change', () => {
+    settings.quality = quality.value as Settings['quality'];
+    settings.save();
+    resize();
+  });
+  sound.checked = settings.audio;
+  sound.addEventListener('change', () => {
+    audio.enabled = settings.audio = sound.checked;
+    settings.save();
+    audio.unlock();
+  });
+  bindingButtons.forEach(button => button.addEventListener('click', () => {
+    binding = button.dataset.bind as Action;
+    bindStatus.textContent = `Press a key for ${actions[binding][0]} (Esc cancels)`;
+  }));
+  refreshBindings();
   const direction = new THREE.Vector2();
   let survey = false;
   let nearby: Vehicle | null = null;
@@ -124,14 +202,17 @@ async function start() {
   const setJobs = (open: boolean) => {
     jobsBoard.hidden = !open;
     keys.clear();
-    if (open) for (const button of jobButtons) button.disabled = book.phase === 'active';
+    if (open) {
+      audio.update(false, 0, 0);
+      for (const button of jobButtons) button.disabled = book.phase === 'active';
+    }
   };
   for (const button of jobButtons) button.addEventListener('click', () => {
     if (book.select(button.dataset.mission!)) setJobs(false);
   });
   jobsBoard.querySelector('.close-jobs')!.addEventListener('click', () => setJobs(false));
   canvas.addEventListener('pointerdown', event => {
-    if (survey || activeCar || !jobsBoard.hidden || event.button !== 0 || pointer !== -1) return;
+    if (survey || activeCar || !menu.hidden || !jobsBoard.hidden || event.button !== 0 || pointer !== -1) return;
     pointer = event.pointerId;
     pointerX = event.clientX;
     pointerY = event.clientY;
@@ -139,7 +220,7 @@ async function start() {
   });
   canvas.addEventListener('pointermove', event => {
     if (event.pointerId !== pointer) return;
-    if (!survey && !activeCar) player.look((event.clientX - pointerX) * .005, (event.clientY - pointerY) * .005);
+    if (!survey && !activeCar && menu.hidden && jobsBoard.hidden) player.look((event.clientX - pointerX) * .005, (event.clientY - pointerY) * .005);
     pointerX = event.clientX;
     pointerY = event.clientY;
   });
@@ -179,21 +260,51 @@ async function start() {
   }
 
   window.addEventListener('keydown', event => {
-    if (event.ctrlKey || event.metaKey || event.altKey || heat.respawn) return;
-    if (!event.repeat && event.code === 'KeyM') {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!menu.hidden) {
+      if (event.repeat) return;
+      if (binding) {
+        event.preventDefault();
+        if (event.code !== 'Escape' && !settings.bind(binding, event.code)) {
+          bindStatus.textContent = 'Use a letter, number, arrow, Shift, or Space.';
+          return;
+        }
+        binding = null;
+        bindStatus.textContent = '';
+        settings.save();
+        refreshBindings();
+      } else if (event.code === 'Escape') {
+        if (!settingsPanel.hidden) setSettings(false);
+        else if (playing) play.click();
+      }
+      return;
+    }
+    if (!event.repeat && event.code === 'Escape') {
+      if (!jobsBoard.hidden) setJobs(false);
+      else {
+        keys.clear();
+        menu.hidden = false;
+        setSettings(false);
+        audio.update(false, 0, 0);
+      }
+      return;
+    }
+    if (heat.respawn) return;
+    if (!event.repeat && event.code === settings.keys.jobs) {
       setJobs(jobsBoard.hidden);
       return;
     }
     if (!jobsBoard.hidden) return;
-    if (!event.repeat && event.code === 'KeyJ' && !survey) {
-      if (book.start(activeCar?.position ?? player.position) && book.selected.type === 'getaway') heat.raise(32, 'Harbor patrol alerted');
+    if (!event.repeat && event.code === settings.keys.accept && !survey && book.start(activeCar?.position ?? player.position)) {
+      audio.cue('start');
+      if (book.selected.type === 'getaway') heat.raise(32, 'Harbor patrol alerted');
     }
-    if (event.code === 'Space') {
+    if (event.code === settings.keys.jump) {
       event.preventDefault();
       if (!survey && !activeCar && !event.repeat) player.jump();
     }
-    if (!event.repeat && event.code === 'KeyT') hour = (hour + 4) % 24;
-    if (!event.repeat && event.code === 'KeyV') {
+    if (!event.repeat && event.code === settings.keys.time) hour = (hour + 4) % 24;
+    if (!event.repeat && event.code === settings.keys.survey) {
       survey = !survey;
       const focus = activeCar?.position ?? player.position;
       if (survey) anchor.copy(focus);
@@ -201,7 +312,7 @@ async function start() {
       chase.reset();
       updateMode();
     }
-    if (event.code === 'KeyF' && !event.repeat && !survey) {
+    if (event.code === settings.keys.vehicle && !event.repeat && !survey) {
       if (activeCar) {
         const exit = activeCar.speed < 4 ? activeCar.exit(physics) : null;
         if (exit) {
@@ -215,17 +326,24 @@ async function start() {
       }
       updateMode();
     }
+    if (event.code.startsWith('Arrow') || event.code === 'Space') event.preventDefault();
     keys.add(event.code);
   });
   window.addEventListener('keyup', event => keys.delete(event.code));
   window.addEventListener('blur', () => keys.clear());
 
+  let drewFirstFrame = false;
   renderer.setAnimationLoop(now => {
-    const delta = Math.min(.1, (now - previous) / 1000);
+    const paused = !menu.hidden || !jobsBoard.hidden;
+    const delta = paused ? 0 : Math.min(.1, (now - previous) / 1000);
     previous = now;
+    if (paused && drewFirstFrame) {
+      renderer.render(scene, camera);
+      return;
+    }
     hour = (hour + delta / 21) % 24;
-    const right = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
-    const forward = Number(keys.has('KeyW')) - Number(keys.has('KeyS'));
+    const right = Number(held('right')) - Number(held('left'));
+    const forward = Number(held('forward')) - Number(held('back'));
     if (survey) {
       direction.set(right, -forward).normalize();
       anchor.x = THREE.MathUtils.clamp(anchor.x + (direction.x * .46 + direction.y * .89) * delta * 73, -CITY_EDGE + 1, 448);
@@ -236,9 +354,9 @@ async function start() {
       physics.syncChunks(city.collisionChunks());
       drive.steer = heat.respawn ? 0 : right;
       drive.throttle = heat.respawn ? 0 : forward;
-      drive.handbrake = !!heat.respawn || keys.has('Space');
-      if (!activeCar) player.look((Number(keys.has('KeyE')) - Number(keys.has('KeyQ'))) * delta * 1.9, 0);
-      player.update(delta, activeCar || heat.respawn ? 0 : right, activeCar || heat.respawn ? 0 : forward, keys.has('ShiftLeft') || keys.has('ShiftRight'), stepCars);
+      drive.handbrake = !!heat.respawn || held('jump');
+      if (!activeCar) player.look((Number(held('lookRight')) - Number(held('lookLeft'))) * delta * 1.9, 0);
+      player.update(delta, activeCar || heat.respawn ? 0 : right, activeCar || heat.respawn ? 0 : forward, held('run'), stepCars);
       for (const car of cars) car.sync();
       streetLife.draw(delta);
       police.draw(delta);
@@ -260,14 +378,21 @@ async function start() {
     }
     const sun = lighting.update(hour, camera);
     const focus = survey ? anchor : activeCar?.position ?? player.position;
+    const phase = book.phase;
     if (!survey) book.step(delta, focus, !!activeCar, heat.stars, !!heat.respawn);
+    if (phase !== book.phase && (book.phase === 'passed' || book.phase === 'failed')) audio.cue(book.phase);
+    audio.update(!survey && !!activeCar, activeCar?.speed ?? 0, drive.throttle);
     const canStart = !survey && book.phase === 'offer' && distanceTo(focus, book.selected.start) <= 9;
     jobKey.hidden = !canStart;
     wayfinding.update(book, focus, activeCar ? Math.PI + activeCar.yaw : player.yaw, (now - started) / 1000, canStart);
     city.update(focus.x, focus.z, (now - started) / 1000, sun);
+    const vehicleBinding = keyLabel(settings.keys.vehicle);
     const carLabel = activeCar
-      ? `${activeCar.label}  /  ${Math.round(activeCar.speed * 3.6)} km/h  /  ${activeCar.speed < 4 ? 'F Exit' : 'Slow to exit'}`
-      : nearby ? `F Enter  /  ${nearby.label}` : '';
+      ? `${activeCar.label}  /  ${activeCar.speed < 4 ? vehicleBinding + ' Exit' : 'Slow to exit'}`
+      : nearby ? `${vehicleBinding} Enter  /  ${nearby.label}` : '';
+    speedometer.hidden = survey || !activeCar;
+    const kmh = String(Math.round((activeCar?.speed ?? 0) * 3.6));
+    if (speedValue.textContent !== kmh) speedValue.textContent = kmh;
     vehicleInfo.hidden = survey || !carLabel;
     if (vehicleInfo.textContent !== carLabel) vehicleInfo.textContent = carLabel;
     const entry = districts[districtAt(focus.x, focus.z)];
@@ -280,11 +405,13 @@ async function start() {
     if (street.textContent !== address) street.textContent = address;
     if (clock.textContent !== localTime) clock.textContent = localTime;
     renderer.render(scene, camera);
+    drewFirstFrame = true;
   });
 }
 
 start().catch(cause => {
   console.error(cause);
+  app.querySelector<HTMLElement>('.game-menu')!.hidden = true;
   const error = app.querySelector<HTMLElement>('.error')!;
   error.textContent = 'Dade City could not start. Check that WebGL 2 graphics acceleration is available, then reload.';
   error.hidden = false;

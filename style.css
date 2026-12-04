@@ -89,6 +89,38 @@ body { margin: 0; overflow: hidden; }
   background: #142c39d9;
   font-variant-numeric: tabular-nums;
 }
+.speedometer {
+  position: absolute; right: 32px; bottom: 116px; z-index: 1; display: flex; align-items: baseline;
+  gap: 6px; padding: 7px 13px; border-radius: 5px; background: #142c39df; border: 1px solid #fff2d27a;
+  pointer-events: none; font-variant-numeric: tabular-nums;
+}
+.speedometer b { color: #ffc9a3; font: 400 38px Georgia, serif; }
+.speedometer span { font-size: 11px; }
+.game-menu {
+  position: absolute; z-index: 4; inset: 0; display: grid; place-items: center;
+  padding: 24px; background: linear-gradient(115deg, #0d2029f7 8%, #1b3945c8 50%, #142b3875);
+}
+.menu-card {
+  width: min(540px, 100%); max-height: 100%; overflow: auto; padding: clamp(18px, 5vw, 44px);
+  border: 1px solid #fff2d263; border-radius: 12px; box-shadow: 0 20px 72px #071924ad; background: #1a3440ed;
+}
+.menu-title { margin: 0 0 12px; font: 400 clamp(48px, 9vw, 98px)/1 Georgia, serif; letter-spacing: -.055em; }
+.menu-title em { color: #ffc9a3; }
+.menu-description { color: #eee4d3; margin: 0 0 24px; }
+.game-menu button, .game-menu select {
+  padding: 8px 12px; border: 1px solid #fff2d27a; border-radius: 5px;
+  background: #264a59; color: #fff5df; font: inherit; cursor: pointer;
+}
+.game-menu button:hover, .game-menu button:focus-visible, .game-menu select:focus-visible { outline: 2px solid #ffc88f; }
+.game-menu .play { background: #ffc9a3; color: #142c39; margin-right: 10px; }
+.settings-panel > label, .bindings label { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.settings-panel > label { padding: 5px 0; }
+.bindings {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(178px, 1fr)); gap: 6px 15px;
+  border-top: 1px solid #fff2d263; margin-top: 12px; padding-top: 12px; font-size: 12px;
+}
+.bindings button { min-width: 45px; }
+.bind-status { min-height: 1em; font-size: 12px; color: #ffc9a3; }
 .heat { top: 86px; right: 32px; text-align: right; }
 .stars { color: #ffc78c; font-size: 23px; letter-spacing: .13em; }
 .heat-status { color: #fff5df; font-size: 10px; font-weight: 750; letter-spacing: .15em; text-transform: uppercase; }
@@ -145,7 +177,7 @@ kbd {
 
 @media (max-width: 760px) {
   .masthead, .location, .minimap { left: 15px; }
-  .clock, .help, .job, .heat { right: 15px; }
+  .clock, .help, .job, .heat, .speedometer, .vehicle-info { right: 15px; }
   .masthead, .clock { top: 16px; }
   .location { bottom: 64px; }
   .minimap { bottom: 155px; }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CITY_EDGE, COAST, TILE, districtAt } from './districts';
+import { CITY_EDGE, COAST, TILE, districtAt, districts } from './districts';
 import type { Point } from './lanes';
 import { distanceTo, type MissionBook } from './missions';
 
@@ -110,5 +110,12 @@ export class Wayfinding {
     ctx.fillStyle = '#fff5df';
     ctx.font = 'bold 9px system-ui';
     ctx.fillText('N', 12, 17);
+    ctx.fillStyle = '#142c39e8';
+    ctx.fillRect(0, mapSize - 23, mapSize, 23);
+    ctx.fillStyle = '#fff5df';
+    ctx.textAlign = 'center';
+    ctx.font = '600 11px system-ui';
+    ctx.fillText(districts[districtAt(position.x, position.z)].name, middle, mapSize - 8);
+    ctx.textAlign = 'start';
   }
 }
