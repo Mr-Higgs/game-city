@@ -139,9 +139,10 @@ body { margin: 0; overflow: hidden; }
 .graphics-effects summary { cursor: pointer; padding: 5px 0; }
 .graphics-effects label { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 3px 0; }
 .graphics-meter {
-  position: absolute; z-index: 4; right: 14px; bottom: 58px; padding: 9px 12px;
+  position: absolute; z-index: 4; left: 32px; top: 126px; padding: 9px 12px;
+  max-width: calc(100% - 64px);
   background: #13232eee; color: #fff5df; border-radius: 5px; pointer-events: none;
-  white-space: pre; font: 12px/1.5 ui-monospace, monospace; text-align: left;
+  white-space: pre-wrap; font: 12px/1.5 ui-monospace, monospace; text-align: left;
 }
 .bindings-title { border-top: 1px solid #fff2d263; padding-top: 10px; margin: 14px 0 4px; font-size: 14px; }
 .bindings {
@@ -211,10 +212,12 @@ kbd {
   .clock, .job, .heat { right: 15px; }
   .masthead, .clock { top: 16px; }
   .lower-hud { inset: auto 15px 16px; }
+  .graphics-meter { left: 15px; top: 80px; max-width: calc(100% - 30px); }
 }
 
 @media (max-height: 480px) {
   .masthead, .clock { top: 12px; }
+  .graphics-meter { top: min(108px, calc(45px + 5vw)); }
   .clock { padding: 5px 10px; }
   .heat { top: 39px; }
   .stars { font-size: 18px; }
