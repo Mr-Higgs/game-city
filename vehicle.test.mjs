@@ -1,8 +1,25 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { PerspectiveCamera, Scene } from 'three';
+import { Box3, PerspectiveCamera, Scene } from 'three';
 import { CAPSULE_BASE, Physics, STEP } from './physics.ts';
-import { ChaseCamera, Vehicle, carTypes, parked } from './vehicle.ts';
+import { ChaseCamera, Vehicle, carModel, carTypes, parked } from './vehicle.ts';
+
+test('car variants have full-sized shells with shared batches and independent wheels', () => {
+  for (const type of Object.keys(carTypes)) {
+    const a = carModel(type);
+    const b = carModel(type);
+    const size = carTypes[type];
+    const bounds = new Box3().setFromObject(a.group);
+    assert.ok(bounds.max.z > size.d * .49 && bounds.min.z < -size.d * .49);
+    assert.ok(Math.abs(bounds.max.y - (.33 + size.cabin * .68 + .105 / 2)) < 1e-5);
+    assert.ok(a.group.children.length < 16);
+    assert.equal(a.group.children[0].geometry, b.group.children[0].geometry);
+    assert.equal(a.wheels.length, 4);
+    assert.notEqual(a.wheels[0], b.wheels[0]);
+    a.wheels[0].rotation.x = 1;
+    assert.equal(b.wheels[0].rotation.x, 0);
+  }
+});
 
 test('cars accelerate, steer, brake, and reverse on the same Rapier world', async () => {
   const physics = await Physics.create(20, 20, -140, 140, 140);

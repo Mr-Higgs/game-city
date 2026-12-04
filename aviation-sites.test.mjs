@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
+import { Box3 } from 'three';
 import { airport, airportContains, airportCutsRoad, airportTile, helipads, padOnTile } from './aviation-sites.ts';
 import { pier } from './boat.ts';
 import { City } from './city.ts';
@@ -39,4 +40,20 @@ test('the airfield and full landing pads are inland from both the coast and Sunw
   const coastwardLimit = Math.min(COAST, pier.start);
   assert.ok(airport.x + airport.tiles * TILE < coastwardLimit);
   for (const pad of helipads) assert.ok(pad.x + 21 / 2 < coastwardLimit, pad.name);
+});
+
+test('the visual-only parked plane streams with its apron', () => {
+  const city = new City();
+  const findPlane = () => [...city.collisionChunks().values()].flatMap(chunk => chunk.group.children)
+    .find(object => object.position.x === 311 && object.position.z === -490);
+  city.update(311, -490, 0, 1);
+  const plane = findPlane();
+  assert.ok(plane);
+  const bounds = new Box3().setFromObject(plane);
+  assert.ok(bounds.max.x - bounds.min.x > 8);
+  assert.ok(bounds.min.y >= 0 && bounds.min.y < .05);
+  city.update(0, 0, 0, 1);
+  assert.equal(findPlane(), undefined);
+  city.update(311, -490, 0, 1);
+  assert.equal(findPlane().children[0].geometry, plane.children[0].geometry);
 });

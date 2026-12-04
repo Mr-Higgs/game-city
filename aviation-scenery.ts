@@ -1,8 +1,11 @@
+import type { Object3D } from 'three';
 import type { Surface } from './city.ts';
 import { airport, padOnTile } from './aviation-sites.ts';
 import { TILE } from './districts.ts';
+import { parkedPlane } from './plane-model.ts';
 
 type Stamps = {
+  model: (model: Object3D) => void;
   box: (tint: number, x: number, y: number, z: number, w: number, h: number, d: number, detail?: boolean, surface?: Surface) => void;
   solid: (tint: number, x: number, y: number, z: number, w: number, h: number, d: number, surface?: Surface) => void;
   add: (shape: 'round' | 'trunk' | 'peak', tint: number, x: number, y: number, z: number, w: number, h: number,
@@ -61,13 +64,7 @@ export function airportScenery(s: Stamps, x: number, z: number) {
     s.box(0x86b3bb, 300, 8.87, -491.31, 5.1, .98, .14, false, 'glass');
     s.box(0x30434c, 300, 9.64, -494, 5.8, .35, 5.8, false, 'metal');
     s.box(0xfb8e62, 300, 10.2, -494, .26, .78, .26, false, 'glow');
-    s.add('round', 0xe9ede2, 311, .94, -490, 1.2, 1.15, 5.9, false, 0, 0, 'metal');
-    s.box(0xebe5cf, 311, .94, -490.1, 7.8, .16, 1.24, false, 'metal');
-    s.add('round', 0x527886, 311, 1.48, -490, .84, .57, 1.96, false, 0, 0, 'glass');
-    s.box(0xd3674f, 311, 1.34, -492.76, .23, 1.14, .71, false, 'metal');
-    s.box(0xe9ede2, 311, 1.02, -492.74, 2.5, .12, .62, false, 'metal');
-    s.box(0x3b4347, 311, 1.03, -486.51, 1.48, .14, .16, false, 'metal');
-    for (const side of [-1, 1]) s.add('round', 0x313739, 311 + side * .7, .23, -489.3, .28, .43, .48, false, 0, 0, 'asphalt');
+    s.model(parkedPlane());
   }
   if (x === airport.x + 2 * TILE) {
     s.solid(0x9aaba4, 349, 2.4, -494, 30, 4.8, 10, 'metal');
