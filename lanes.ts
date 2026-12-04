@@ -10,6 +10,14 @@ export function lanePoint(lane: Lane, distance: number, point: Point) {
   return point;
 }
 
+export function laneHeadway(lane: Lane, position: Point, obstacle: Point, halfWidth: number) {
+  const dx = obstacle.x - position.x;
+  const dz = obstacle.z - position.z;
+  const forward = dx * lane.dx + dz * lane.dz;
+  const side = Math.abs(dx * lane.dz - dz * lane.dx);
+  return forward > 0 && side < halfWidth ? forward : Infinity;
+}
+
 export class LaneGraph {
   readonly lanes: Lane[] = [];
   readonly nodes: Junction[] = [];

@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { CITY_EDGE, TILE } from './districts';
-import { LaneDriver, LaneGraph, STOP_LINE, lanePoint, sidewalkDirection, type Lane, type Point } from './lanes';
+import { LaneDriver, LaneGraph, STOP_LINE, laneHeadway, lanePoint, sidewalkDirection, type Lane, type Point } from './lanes';
 import { Avatar } from './player';
 import { addCarColliders, carModel, type CarType, type Vehicle } from './vehicle';
 
@@ -115,6 +115,7 @@ export class StreetLife {
       this.scan = .8;
       this.populate(focus, cars);
     }
+    const onFoot = cars.every(car => car.position !== focus);
     for (const auto of this.autos) {
       const { lane, position } = auto.agent;
       let headway = Infinity;
@@ -122,12 +123,8 @@ export class StreetLife {
         if (other === auto || other.agent.lane !== lane || other.agent.progress <= auto.agent.progress) continue;
         headway = Math.min(headway, other.agent.progress - auto.agent.progress);
       }
-      for (const car of cars) {
-        const dx = car.position.x - position.x;
-        const dz = car.position.z - position.z;
-        const forward = dx * lane.dx + dz * lane.dz;
-        if (forward > 0 && Math.abs(dx * lane.dz - dz * lane.dx) < 1.8) headway = Math.min(headway, forward);
-      }
+      for (const car of cars) headway = Math.min(headway, laneHeadway(lane, position, car.position, 1.8));
+      if (onFoot) headway = Math.min(headway, laneHeadway(lane, position, focus, 1.5));
       auto.agent.step(dt, headway, this.reserved, auto.seed + lane.from.id * 11 + lane.to.id);
       auto.body.setNextKinematicTranslation({ x: position.x, y: .57, z: position.z });
       const angle = auto.agent.yaw / 2;

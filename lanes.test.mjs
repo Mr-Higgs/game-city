@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { LaneDriver, LaneGraph, STOP_LINE, lanePoint, sidewalkDirection } from './lanes.ts';
+import { LaneDriver, LaneGraph, STOP_LINE, laneHeadway, lanePoint, sidewalkDirection } from './lanes.ts';
 
 test('opposing traffic occupies separate lanes connected by intersections', () => {
   const graph = new LaneGraph(512, 64, 390);
@@ -44,4 +44,18 @@ test('a pedestrian flees along the sidewalk away from a fast approach, not a par
   assert.equal(sidewalkDirection(point, 'z', 1, [{ x: 422, z: -120, speed: 8 }]), -1);
   assert.equal(sidewalkDirection(point, 'z', -1, [{ x: 422, z: -125, speed: 8 }]), 1);
   assert.equal(sidewalkDirection(point, 'z', 1, [{ x: 408, z: -120, speed: 8 }]), 0);
+});
+
+test('an approaching traffic car brakes for an on-foot player or a parked car ahead', () => {
+  const graph = new LaneGraph(512, 64, 390);
+  const lane = graph.lanes.find(l => l.from.x === 390 && l.from.z === -122 && l.dz === -1);
+  const walker = lanePoint(lane, 35, {});
+  const parked = lanePoint(lane, 42, {});
+  const driver = new LaneDriver(lane, 15, 3);
+  const reserved = new Set();
+  assert.equal(laneHeadway(lane, driver.position, { ...walker, x: walker.x + 3 }, 1.5), Infinity);
+  for (let i = 0; i < 360; i++) driver.step(1 / 60, laneHeadway(lane, driver.position, walker, 1.5), reserved, 0);
+  assert.ok(driver.progress > 29 && driver.progress < 30);
+  for (let i = 0; i < 360; i++) driver.step(1 / 60, laneHeadway(lane, driver.position, parked, 1.8), reserved, 0);
+  assert.ok(driver.progress > 36 && driver.progress < 37);
 });
