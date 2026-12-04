@@ -4,6 +4,7 @@ import { GameAudio } from './audio';
 import { addPierColliders, Boat, pier, pierModel } from './boat';
 import { City } from './city';
 import { CITY_EDGE, COAST, districtAt, districts, streetAt } from './districts';
+import { GraphicsMeter } from './graphics-meter';
 import { Heat, recklessSpeed } from './heat';
 import { Helicopter, type FlightInput } from './helicopter';
 import { Lighting } from './lighting';
@@ -11,7 +12,9 @@ import { MissionBook, missions } from './missions';
 import { Physics } from './physics';
 import { Player } from './player';
 import { Police } from './police';
-import { actions, actionNames, keyLabel, qualityLevels, Settings, type Action } from './settings';
+import { WebGLPipeline } from './render-pipeline';
+import { ArtTextureBudget } from './render-texture-budget';
+import { actions, actionNames, effectNames, graphicsEffects, keyLabel, qualityLevels, Settings, type Action, type EffectLevel, type GraphicsEffect } from './settings';
 import { StreetLife } from './street-life';
 import { ChaseCamera, Vehicle, parked, type DriveInput } from './vehicle';
 import { Wayfinding } from './wayfinding';
@@ -24,6 +27,7 @@ app.innerHTML = `
     <h1 class="brand">Dade <em>City</em></h1>
   </header>
   <time class="clock" aria-label="Local time"></time>
+  <output class="graphics-meter" aria-label="Graphics performance" aria-live="off" hidden></output>
   <section class="heat" aria-label="Wanted level">
     <div class="stars"></div><div class="heat-status" aria-live="polite"></div>
     <progress class="arrest-progress" aria-label="Detention progress" max="1" value="0" hidden></progress>
@@ -64,6 +68,7 @@ app.innerHTML = `
       <span class="job-key" hidden><kbd data-keys="accept"></kbd> Accept</span>
       <span><kbd data-keys="survey"></kbd> View</span>
       <span><kbd data-keys="time"></kbd> Time</span>
+      <span><kbd>F3</kbd> Performance</span>
       <span><kbd>Esc</kbd> Pause</span>
     </div>
   </div>
@@ -81,8 +86,13 @@ app.innerHTML = `
         <button class="play" disabled>Play</button><button class="open-settings">Settings</button>
       </div>
       <div class="settings-panel" hidden>
-        <label>Graphics quality <select class="quality" aria-describedby="quality-note"><option value="performance">Performance</option><option value="balanced">Balanced</option><option value="high">High</option></select></label>
-        <p class="settings-note" id="quality-note">Choose Performance if the game feels slow, or High for a sharper picture.</p>
+        <label>Graphics quality <select class="quality" aria-describedby="quality-note">${Object.entries(qualityLevels).map(([id, preset]) => `<option value="${id}">${preset.label}</option>`).join('')}</select></label>
+        <p class="settings-note" id="quality-note">High is recommended. Choosing a preset resets individual effects.</p>
+        <details class="graphics-effects">
+          <summary>Individual effects</summary>
+          ${effectNames.map(effect => `<label>${graphicsEffects[effect]} <select data-effect="${effect}"><option value="off">Off</option><option value="low">Low</option><option value="high">High</option></select></label>`).join('')}
+          <p class="settings-note">Screen-space reflections are available on Ultra.</p>
+        </details>
         <label>Sound effects <input class="sound" type="checkbox" aria-describedby="sound-note"></label>
         <p class="settings-note" id="sound-note">Plays engine sounds and job cues. Free roaming on foot is quiet.</p>
         <h3 class="bindings-title">Keyboard controls</h3>
@@ -101,16 +111,17 @@ async function start() {
   settings.load();
   const audio = new GameAudio();
   audio.enabled = settings.audio;
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  const renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(54, 1, .2, 1300);
   const city = new City();
   scene.add(city.group);
-  const lighting = new Lighting(scene, renderer);
+  const lighting = new Lighting(scene, camera, renderer);
+  const graphics = new WebGLPipeline(renderer, scene, camera);
+  const artTextures = new ArtTextureBudget();
+  const meter = new GraphicsMeter(app.querySelector<HTMLOutputElement>('.graphics-meter')!, renderer, scene, graphics.backend);
   const coastWall = COAST + 5;
   const physics = await Physics.create(424.9, -119, -CITY_EDGE, coastWall, CITY_EDGE, pier);
   const player = new Player(physics, scene);
@@ -179,13 +190,12 @@ async function start() {
   const jobKey = app.querySelector<HTMLElement>('.job-key')!;
   const jobButtons = Array.from(jobsBoard.querySelectorAll<HTMLButtonElement>('[data-mission]'));
   const resize = () => {
-    const shadows = settings.quality !== 'performance';
-    renderer.shadowMap.enabled = shadows;
-    lighting.setShadows(shadows);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5) * qualityLevels[settings.quality]);
-    renderer.setSize(app.clientWidth, app.clientHeight);
+    const preset = qualityLevels[settings.quality];
+    artTextures.cap = preset.textureCap;
     camera.aspect = app.clientWidth / app.clientHeight;
     camera.updateProjectionMatrix();
+    lighting.setShadows(preset.cascades, preset.shadowSize);
+    graphics.configure(app.clientWidth, app.clientHeight, settings);
   };
   window.addEventListener('resize', resize);
   resize();
@@ -203,6 +213,7 @@ async function start() {
   const settingsPanel = menu.querySelector<HTMLElement>('.settings-panel')!;
   const play = menu.querySelector<HTMLButtonElement>('.play')!;
   const quality = menu.querySelector<HTMLSelectElement>('.quality')!;
+  const effects = menu.querySelectorAll<HTMLSelectElement>('[data-effect]');
   const sound = menu.querySelector<HTMLInputElement>('.sound')!;
   const bindStatus = menu.querySelector<HTMLElement>('.bind-status')!;
   const bindingButtons = menu.querySelectorAll<HTMLButtonElement>('[data-bind]');
@@ -241,8 +252,20 @@ async function start() {
   openSettings.addEventListener('click', () => setSettings(true));
   menu.querySelector('.settings-back')!.addEventListener('click', () => setSettings(false));
   quality.value = settings.quality;
+  const refreshEffects = () => effects.forEach(select => {
+    const effect = select.dataset.effect as GraphicsEffect;
+    select.value = settings.effect(effect);
+    select.disabled = effect === 'reflections' && settings.quality !== 'ultra';
+  });
+  refreshEffects();
+  effects.forEach(select => select.addEventListener('change', () => {
+    settings.effects[select.dataset.effect as GraphicsEffect] = select.value as EffectLevel;
+    settings.save();
+    resize();
+  }));
   quality.addEventListener('change', () => {
-    settings.quality = quality.value as Settings['quality'];
+    settings.selectQuality(quality.value as Settings['quality']);
+    refreshEffects();
     settings.save();
     resize();
   });
@@ -367,6 +390,11 @@ async function start() {
 
   window.addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.code === 'F3') {
+      event.preventDefault();
+      if (!event.repeat) meter.toggle();
+      return;
+    }
     if (!menu.hidden) {
       if (event.repeat) return;
       if (binding) {
@@ -450,12 +478,21 @@ async function start() {
   window.addEventListener('blur', () => keys.clear());
 
   let drewFirstFrame = false;
+  const draw = (now: number, sunlight: number) => {
+    lighting.drawShadows(artTextures.prepare);
+    graphics.render({
+      hour, sunlight, speed: survey ? 0 : activeVehicle?.speed ?? 0,
+      horizon: lighting.horizon, sunColor: lighting.sunColor, sunDirection: lighting.sunDirection,
+    });
+    meter.sample(now);
+  };
+  let sunlight = 0;
   renderer.setAnimationLoop(now => {
     const paused = !menu.hidden || !jobsBoard.hidden;
     const delta = paused ? 0 : Math.min(.1, (now - previous) / 1000);
     previous = now;
     if (paused && drewFirstFrame) {
-      renderer.render(scene, camera);
+      draw(now, sunlight);
       return;
     }
     hour = (hour + delta / 21) % 24;
@@ -503,7 +540,7 @@ async function start() {
     }
     const seconds = (now - started) / 1000;
     const focus = survey ? anchor : playerFocus();
-    const sun = lighting.update(hour, camera, focus, seconds);
+    sunlight = lighting.update(hour, camera, seconds);
     boat.sync(seconds);
     const helicopter = activeVehicle instanceof Helicopter ? activeVehicle : null;
     const phase = book.phase;
@@ -519,7 +556,7 @@ async function start() {
     else if (activeVehicle) mapForward.copy(activeVehicle.forward());
     else mapForward.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
     wayfinding.update(book, focus, mapForward, seconds, objective, survey ? [] : police.positions);
-    city.update(focus.x, focus.z, seconds, sun, lighting);
+    city.update(focus.x, focus.z, seconds, sunlight, lighting);
     const vehicleLabel = activeVehicle
       ? `${activeVehicle.label}  /  ${helicopter && !helicopter.landed ? 'Land to exit'
         : !helicopter && activeVehicle.speed >= 4 ? 'Slow to exit'
@@ -548,7 +585,7 @@ async function start() {
     }
     if (street.textContent !== address) street.textContent = address;
     if (clock.textContent !== localTime) clock.textContent = localTime;
-    renderer.render(scene, camera);
+    draw(now, sunlight);
     drewFirstFrame = true;
   });
 }

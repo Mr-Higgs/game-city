@@ -135,6 +135,14 @@ body { margin: 0; overflow: hidden; }
 .settings-panel > label, .binding-row, .settings-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .settings-panel > label { padding: 5px 0; }
 .settings-note { margin: 0 0 10px; color: #eee4d3; font-size: 12px; }
+.graphics-effects { margin: 0 0 8px; font-size: 13px; }
+.graphics-effects summary { cursor: pointer; padding: 5px 0; }
+.graphics-effects label { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 3px 0; }
+.graphics-meter {
+  position: absolute; z-index: 4; right: 14px; bottom: 58px; padding: 9px 12px;
+  background: #13232eee; color: #fff5df; border-radius: 5px; pointer-events: none;
+  white-space: pre; font: 12px/1.5 ui-monospace, monospace; text-align: left;
+}
 .bindings-title { border-top: 1px solid #fff2d263; padding-top: 10px; margin: 14px 0 4px; font-size: 14px; }
 .bindings {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(178px, 1fr)); gap: 6px 15px;
