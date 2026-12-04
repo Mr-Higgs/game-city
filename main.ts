@@ -27,7 +27,6 @@ app.innerHTML = `
     <h1 class="brand">Dade <em>City</em></h1>
   </header>
   <time class="clock" aria-label="Local time"></time>
-  <output class="graphics-meter" aria-label="Graphics performance" aria-live="off" hidden></output>
   <section class="heat" aria-label="Wanted level">
     <div class="stars"></div><div class="heat-status" aria-live="polite"></div>
     <progress class="arrest-progress" aria-label="Detention progress" max="1" value="0" hidden></progress>
@@ -106,6 +105,8 @@ app.innerHTML = `
   <p class="error" role="alert" hidden></p>
 `;
 
+app.insertAdjacentHTML('afterend', '<output class="graphics-meter" aria-label="Graphics performance" aria-live="off" hidden></output>');
+
 async function start() {
   const settings = new Settings();
   settings.load();
@@ -122,7 +123,7 @@ async function start() {
   const lighting = new Lighting(scene, camera, hdr ? renderer : undefined);
   const graphics = hdr ? new WebGLPipeline(renderer, scene, camera) : new DirectWebGLPipeline(renderer, scene, camera);
   const artTextures = new ArtTextureBudget();
-  const meter = new GraphicsMeter(app.querySelector<HTMLOutputElement>('.graphics-meter')!, renderer, scene, graphics.backend);
+  const meter = new GraphicsMeter(document.querySelector<HTMLOutputElement>('.graphics-meter')!, renderer, scene, graphics.backend);
   const coastWall = COAST + 5;
   const physics = await Physics.create(424.9, -119, -CITY_EDGE, coastWall, CITY_EDGE, pier);
   const player = new Player(physics, scene);
@@ -198,8 +199,8 @@ async function start() {
     lighting.setShadows(preset.cascades, preset.shadowSize);
     graphics.configure(app.clientWidth, app.clientHeight, settings);
   };
-  window.addEventListener('resize', resize);
   resize();
+  new ResizeObserver(resize).observe(app);
 
   const anchor = new THREE.Vector3(367, 0, -125);
   const keys = new Set<string>();

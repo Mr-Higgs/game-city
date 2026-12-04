@@ -212,12 +212,30 @@ kbd {
   .clock, .job, .heat { right: 15px; }
   .masthead, .clock { top: 16px; }
   .lower-hud { inset: auto 15px 16px; }
-  .graphics-meter { left: 15px; top: 80px; max-width: calc(100% - 30px); }
+}
+
+@media (max-width: 760px), (max-height: 480px) {
+  body:has(> .graphics-meter:not([hidden])) {
+    display: flex; flex-direction: column;
+    height: 100vh; height: 100dvh;
+  }
+  body:has(> .graphics-meter:not([hidden])) #app {
+    flex: 1; min-height: 0; overflow: hidden;
+  }
+  .graphics-meter {
+    position: static; order: -1; flex: none;
+    max-width: none; border-radius: 0;
+    padding: 3px 10px; font-size: 10px; line-height: 1.15;
+  }
+}
+
+@media (max-height: 320px) {
+  body:has(> .graphics-meter:not([hidden])) .help { display: none; }
+  body:has(> .graphics-meter:not([hidden])) .minimap { width: clamp(38px, 20vh, 64px); }
 }
 
 @media (max-height: 480px) {
   .masthead, .clock { top: 12px; }
-  .graphics-meter { top: min(108px, calc(45px + 5vw)); }
   .clock { padding: 5px 10px; }
   .heat { top: 39px; }
   .stars { font-size: 18px; }
