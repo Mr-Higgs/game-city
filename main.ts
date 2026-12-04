@@ -4,7 +4,7 @@ import { City } from './city';
 import { CITY_EDGE, COAST, districtAt, districts, streetAt } from './districts';
 import { Heat } from './heat';
 import { Lighting } from './lighting';
-import { MissionBook, distanceTo, missions } from './missions';
+import { MissionBook, missions } from './missions';
 import { Physics } from './physics';
 import { Player } from './player';
 import { Police } from './police';
@@ -301,7 +301,7 @@ async function start() {
       return;
     }
     if (!jobsBoard.hidden) return;
-    if (!event.repeat && event.code === settings.keys.accept && !survey && book.start(activeCar?.position ?? player.position)) {
+    if (!event.repeat && event.code === settings.keys.accept && !survey && book.start(activeCar?.position ?? player.position, !!activeCar)) {
       audio.cue('start');
       if (book.selected.type === 'getaway') heat.raise(32, 'Harbor patrol alerted');
     }
@@ -388,14 +388,16 @@ async function start() {
     if (!survey) book.step(delta, focus, !!activeCar, heat.stars, !!heat.respawn);
     if (phase !== book.phase && (book.phase === 'passed' || book.phase === 'failed')) audio.cue(book.phase);
     audio.update(!survey && !!activeCar, activeCar?.speed ?? 0, drive.throttle);
-    const canStart = !survey && book.phase === 'offer' && distanceTo(focus, book.selected.start) <= 9;
-    jobKey.hidden = !canStart;
+    const startStatus = survey ? 'unavailable' : book.startStatus(focus, !!activeCar);
+    jobKey.hidden = startStatus !== 'ready';
+    const vehicleBinding = keyLabel(settings.keys.vehicle);
+    const objective = startStatus === 'ready' ? `Press ${keyLabel(settings.keys.accept)} to accept this job.`
+      : startStatus === 'needs-car' ? `Enter a car (${vehicleBinding}) to start the race.` : book.objective;
     if (survey) camera.getWorldDirection(mapForward);
     else if (activeCar) mapForward.copy(activeCar.forward());
     else mapForward.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-    wayfinding.update(book, focus, mapForward, (now - started) / 1000, canStart, survey ? [] : police.positions);
+    wayfinding.update(book, focus, mapForward, (now - started) / 1000, objective, survey ? [] : police.positions);
     city.update(focus.x, focus.z, (now - started) / 1000, sun);
-    const vehicleBinding = keyLabel(settings.keys.vehicle);
     const carLabel = activeCar
       ? `${activeCar.label}  /  ${activeCar.speed < 4 ? vehicleBinding + ' Exit' : 'Slow to exit'}`
       : nearby ? `${vehicleBinding} Enter  /  ${nearby.label}` : '';

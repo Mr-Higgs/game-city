@@ -33,7 +33,13 @@ test('the getaway requires zero heat and fails on detention', () => {
 test('the race requires a vehicle and gates in order', () => {
   const book = new MissionBook();
   book.select(missions[2].id);
-  book.start(book.selected.start);
+  const { start } = book.selected;
+  assert.equal(book.startStatus(start, false), 'needs-car');
+  assert.equal(book.start(start, false), false);
+  assert.equal(book.remaining, 0);
+  assert.equal(book.target, start);
+  assert.equal(book.startStatus(start, true), 'ready');
+  assert.equal(book.start(start, true), true);
   const { route } = book.selected;
   book.step(1, route[0], false, 0, false);
   book.step(1, route[1], true, 0, false);
