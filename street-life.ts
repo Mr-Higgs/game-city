@@ -1,0 +1,176 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import * as THREE from 'three';
+import { CITY_EDGE, TILE } from './districts';
+import { clearTurn, LaneDriver, LaneGraph, STOP_LINE, laneHeadway, lanePoint, sidewalkDirection, type Lane, type Point } from './lanes';
+import { Avatar } from './player';
+import { addCarColliders, carModel, type CarType, type Vehicle } from './vehicle';
+
+type Auto = { agent: LaneDriver; body: RAPIER.RigidBody; model: ReturnType<typeof carModel>; seed: number };
+type Walker = { avatar: Avatar; position: THREE.Vector3; axis: 'x' | 'z'; low: number; high: number; direction: number; pace: number; fleeing: number };
+const models: CarType[] = ['compact', 'wagon', 'coupe'];
+const carColors = [0xe6ad83, 0x688f93, 0xe5d9b2, 0x8c80a0, 0x8da994, 0x8197a8];
+const clothes = [0x5b9c91, 0xe9bf69, 0x9a7691, 0x557eab, 0xe8a596, 0x83a980];
+const separation = (a: Point, b: Point) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
+
+export class StreetLife {
+  readonly graph = new LaneGraph(CITY_EDGE, TILE, 390);
+  private readonly scene: THREE.Scene;
+  private readonly world: RAPIER.World;
+  private readonly autos: Auto[] = [];
+  private readonly walkers: Walker[] = [];
+  private readonly reserved = new Set<number>();
+  private scan = 0;
+  private next = 0;
+  private readonly spawnPoint = { x: 0, z: 0 };
+  private readonly turnSample = { x: 0, z: 0 };
+
+  constructor(scene: THREE.Scene, world: RAPIER.World) {
+    this.scene = scene;
+    this.world = world;
+  }
+
+  private spawnCar(lane: Lane, progress: number) {
+    const seed = this.next++;
+    const type = models[seed % models.length];
+    const agent = new LaneDriver(lane, progress, seed);
+    const rotation = { x: 0, y: Math.sin(agent.yaw / 2), z: 0, w: Math.cos(agent.yaw / 2) };
+    const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
+      .setTranslation(agent.position.x, .57, agent.position.z)
+      .setRotation(rotation));
+    addCarColliders(this.world, body, type);
+    const model = carModel(type, carColors[seed % carColors.length]);
+    this.scene.add(model.group, model.shadow);
+    this.autos.push({ agent, body, model, seed });
+  }
+
+  private removeCar(index: number) {
+    const [{ agent, body, model }] = this.autos.splice(index, 1);
+    if (agent.crossing) this.reserved.delete(agent.lane.to.id);
+    this.world.removeRigidBody(body);
+    this.scene.remove(model.group, model.shadow);
+    model.shadow.geometry.dispose();
+    model.shadow.material.dispose();
+  }
+
+  private spawnPedestrian(x: number, z: number, axis: 'x' | 'z', low: number, high: number) {
+    const i = this.next++;
+    const avatar = new Avatar(0, clothes[i % clothes.length]);
+    avatar.group.scale.setScalar(.83 + i % 5 * .036);
+    this.scene.add(avatar.group);
+    this.walkers.push({
+      avatar, position: new THREE.Vector3(x, .13, z), axis, low, high,
+      direction: i % 2 ? -1 : 1, pace: 1.12 + i % 4 * .16, fleeing: 0,
+    });
+  }
+
+  private populate(focus: Point, cars: readonly Vehicle[]) {
+    for (let i = this.autos.length - 1; i >= 0; i--) {
+      if (separation(this.autos[i].agent.position, focus) > 162 ** 2) this.removeCar(i);
+    }
+    for (let i = this.walkers.length - 1; i >= 0; i--) {
+      if (separation(this.walkers[i].position, focus) < 105 ** 2) continue;
+      const [walker] = this.walkers.splice(i, 1);
+      this.scene.remove(walker.avatar.group);
+    }
+
+    const fresh = !this.autos.length;
+    const options: { lane: Lane; distance: number }[] = [];
+    for (const lane of this.graph.lanes) {
+      const distance = separation(lanePoint(lane, TILE / 2, this.spawnPoint), focus);
+      if (distance > 116 ** 2 || distance < (fresh ? 10 : 54) ** 2) continue;
+      options.push({ lane, distance });
+    }
+    if (fresh) options.sort((a, b) => a.distance - b.distance);
+    const sequence = fresh ? options : options.slice(this.next % (options.length || 1)).concat(options.slice(0, this.next % (options.length || 1)));
+    for (const { lane } of sequence) {
+      if (this.autos.length >= 12) break;
+      const progress = STOP_LINE + 6 + (this.next * 7 % 30);
+      const point = lanePoint(lane, progress, this.spawnPoint);
+      if (separation(point, focus) < (fresh ? 12 : 48) ** 2) continue;
+      if (this.autos.some(car => separation(car.agent.position, point) < 13 ** 2)) continue;
+      if (cars.some(car => separation(car.position, point) < 6 ** 2)) continue;
+      this.spawnCar(lane, progress);
+    }
+
+    const row = Math.floor(focus.z / TILE) * TILE;
+    if (focus.x > 345) for (const offset of [-48, -26, -11, 3, 20, 41, 65]) {
+      if (this.walkers.length >= 10) break;
+      const z = row + offset;
+      if (Math.abs(z) > CITY_EDGE - 16 || this.walkers.some(w => separation(w.position, { x: 427.1, z }) < 10 ** 2)) continue;
+      this.spawnPedestrian(427.1 + (this.next % 3 - 1) * .83, z, 'z', Math.max(-CITY_EDGE + 4, z - 17), Math.min(CITY_EDGE - 4, z + 17));
+    }
+    const col = Math.min(384, Math.floor(focus.x / TILE) * TILE);
+    for (const dx of [-64, 0, 64]) for (const dz of [-64, 0, 64]) {
+      if (this.walkers.length >= 14) break;
+      const x = col + dx + 14.4;
+      const z = row + dz + 26 + this.next % 21;
+      if (x < -CITY_EDGE || x > 401 || z < -CITY_EDGE || z > CITY_EDGE - 15) continue;
+      if (this.walkers.some(w => separation(w.position, { x, z }) < 11 ** 2)) continue;
+      this.spawnPedestrian(x, z, 'z', row + dz + 17, row + dz + 60);
+    }
+  }
+
+  step(dt: number, focus: Point, cars: readonly Vehicle[]) {
+    this.scan -= dt;
+    if (this.scan <= 0) {
+      this.scan = .8;
+      this.populate(focus, cars);
+    }
+    const onFoot = cars.every(car => car.position !== focus);
+    const actorObstacles = cars.map(car => car.position);
+    const playerObstacles: Point[] = onFoot ? [...actorObstacles, focus] : actorObstacles;
+    for (const auto of this.autos) {
+      const { lane, position } = auto.agent;
+      let headway = Infinity;
+      for (const other of this.autos) {
+        if (other === auto || other.agent.lane !== lane || other.agent.progress <= auto.agent.progress) continue;
+        headway = Math.min(headway, other.agent.progress - auto.agent.progress);
+      }
+      for (const car of cars) headway = Math.min(headway, laneHeadway(lane, position, car.position, 1.8));
+      if (onFoot) headway = Math.min(headway, laneHeadway(lane, position, focus, 1.5));
+      auto.agent.step(dt, headway, this.reserved, auto.seed + lane.from.id * 11 + lane.to.id, (next, across) => {
+        const exitTraffic = this.autos.filter(other => other !== auto && other.agent.lane === next).map(other => other.agent.position);
+        return clearTurn(lane, next, across, [...playerObstacles, ...exitTraffic], this.turnSample);
+      });
+      auto.body.setNextKinematicTranslation({ x: position.x, y: .57, z: position.z });
+      const angle = auto.agent.yaw / 2;
+      auto.body.setNextKinematicRotation({ x: 0, y: Math.sin(angle), z: 0, w: Math.cos(angle) });
+    }
+    const threats = [
+      ...cars.map(({ position, speed }) => ({ x: position.x, z: position.z, speed })),
+      ...this.autos.map(({ agent }) => ({ ...agent.position, speed: agent.speed })),
+    ];
+    for (const walker of this.walkers) {
+      const { position, axis, low, high } = walker;
+      const flee = sidewalkDirection(position, axis, walker.direction, threats);
+      if (flee) {
+        walker.fleeing = 1.4;
+        walker.direction = flee;
+      } else walker.fleeing = Math.max(0, walker.fleeing - dt);
+      const pace = walker.fleeing > 0 ? 5.2 : walker.pace;
+      const next = position[axis] + walker.direction * pace * dt;
+      if (next < low || next > high) {
+        if (flee === walker.direction) {
+          position[axis] = THREE.MathUtils.clamp(next, low, high);
+          continue;
+        }
+        walker.direction *= -1;
+      }
+      position[axis] = THREE.MathUtils.clamp(next, low, high);
+    }
+  }
+
+  draw(dt: number) {
+    for (const { model, agent } of this.autos) {
+      const { x, z } = agent.position;
+      model.group.position.set(x, .57, z);
+      model.group.rotation.y = agent.yaw;
+      model.shadow.position.set(x, .021, z);
+      for (const wheel of model.wheels) wheel.rotation.x += agent.speed * dt * 3.1;
+    }
+    for (const { avatar, position, axis, direction, pace, fleeing, low, high } of this.walkers) {
+      const yaw = axis === 'x' ? -direction * Math.PI / 2 : direction > 0 ? Math.PI : 0;
+      avatar.pose(position, yaw, position[axis] === low || position[axis] === high ? 0 : fleeing > 0 ? 5.2 : pace * 1.8, true, dt);
+    }
+  }
+}

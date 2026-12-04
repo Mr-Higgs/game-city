@@ -1,0 +1,185 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #fff5df;
+  background: #162d38;
+  font-synthesis: none;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; overflow: hidden; }
+#app > canvas:first-child { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#app > canvas:first-child:active { cursor: grabbing; }
+[hidden] { display: none !important; }
+
+#app { position: relative; width: 100%; height: 100vh; height: 100dvh; }
+#app::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, #14232f57, transparent 28%, transparent 75%, #17293176);
+}
+
+.masthead, .location, .help, .clock, .vehicle-info, .heat {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  text-shadow: 0 2px 12px #162e3aab;
+}
+.masthead { top: 30px; left: 32px; }
+.eyebrow, .clock, .help, .zone, .vehicle-info {
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .19em;
+  text-transform: uppercase;
+}
+.eyebrow { display: flex; align-items: center; gap: 9px; }
+.eyebrow::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  background: #ffc395;
+}
+.brand {
+  margin: 5px 0 0;
+  font-family: Georgia, serif;
+  font-size: clamp(33px, 5vw, 62px);
+  font-weight: 400;
+  line-height: .96;
+  letter-spacing: -.055em;
+}
+.brand em { font-weight: 400; color: #ffc9a3; }
+.clock {
+  top: 32px;
+  right: 32px;
+  padding: 12px 15px;
+  border: 1px solid #fff2d27a;
+  border-radius: 5px;
+  background: #142c39b0;
+  font-variant-numeric: tabular-nums;
+}
+.location {
+  bottom: 32px;
+  left: 32px;
+  padding: 12px 18px;
+  border-left: 2px solid #ffc395;
+  background: linear-gradient(90deg, #142c39e8, #142c39a3);
+}
+.zone { color: #ffd6a8; }
+.district { font-family: Georgia, serif; font-size: clamp(22px, 3vw, 34px); line-height: 1.26; }
+.street { font-size: 11px; color: #efe8d7; letter-spacing: .04em; }
+.help {
+  right: 32px;
+  bottom: 32px;
+  display: flex;
+  gap: 13px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.help span { white-space: nowrap; }
+.vehicle-info {
+  bottom: 72px;
+  right: 32px;
+  padding: 10px 13px;
+  border: 1px solid #fff2d27a;
+  border-radius: 5px;
+  background: #142c39d9;
+  font-variant-numeric: tabular-nums;
+}
+.speedometer {
+  position: absolute; right: 32px; bottom: 116px; z-index: 1; display: flex; align-items: baseline;
+  gap: 6px; padding: 7px 13px; border-radius: 5px; background: #142c39df; border: 1px solid #fff2d27a;
+  pointer-events: none; font-variant-numeric: tabular-nums;
+}
+.speedometer b { color: #ffc9a3; font: 400 38px Georgia, serif; }
+.speedometer span { font-size: 11px; }
+.game-menu {
+  position: absolute; z-index: 4; inset: 0; display: grid; place-items: center;
+  padding: 24px; background: linear-gradient(115deg, #0d2029f7 8%, #1b3945c8 50%, #142b3875);
+}
+.menu-card {
+  width: min(540px, 100%); max-height: 100%; overflow: auto; padding: clamp(18px, 5vw, 44px);
+  border: 1px solid #fff2d263; border-radius: 12px; box-shadow: 0 20px 72px #071924ad; background: #1a3440ed;
+}
+.menu-title { margin: 0 0 12px; font: 400 clamp(48px, 9vw, 98px)/1 Georgia, serif; letter-spacing: -.055em; }
+.menu-title em { color: #ffc9a3; }
+.menu-description { color: #eee4d3; margin: 0 0 24px; }
+.game-menu button, .game-menu select {
+  padding: 8px 12px; border: 1px solid #fff2d27a; border-radius: 5px;
+  background: #264a59; color: #fff5df; font: inherit; cursor: pointer;
+}
+.game-menu button:hover, .game-menu button:focus-visible, .game-menu select:focus-visible { outline: 2px solid #ffc88f; }
+.game-menu .play { background: #ffc9a3; color: #142c39; margin-right: 10px; }
+.settings-panel > label, .bindings label { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.settings-panel > label { padding: 5px 0; }
+.bindings {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(178px, 1fr)); gap: 6px 15px;
+  border-top: 1px solid #fff2d263; margin-top: 12px; padding-top: 12px; font-size: 12px;
+}
+.bindings button { min-width: 45px; }
+.bind-status { min-height: 1em; font-size: 12px; color: #ffc9a3; }
+.heat { top: 86px; right: 32px; text-align: right; }
+.stars { color: #ffc78c; font-size: 23px; letter-spacing: .13em; }
+.heat-status { color: #fff5df; font-size: 10px; font-weight: 750; letter-spacing: .15em; text-transform: uppercase; }
+.busted {
+  position: absolute; inset: 0; z-index: 2; display: grid; place-content: center; text-align: center;
+  background: #16232bce; color: #ffc5a0; text-transform: uppercase; letter-spacing: .27em;
+}
+.busted strong { font: 400 clamp(64px, 12vw, 150px) Georgia, serif; letter-spacing: -.06em; text-transform: none; }
+.busted span { font-size: 12px; font-weight: 750; }
+.minimap, .job {
+  position: absolute; z-index: 1; pointer-events: none; border: 1px solid #fff2d27a;
+  background: #142c39db; border-radius: 8px;
+}
+.minimap { width: clamp(116px, 13vw, 192px); aspect-ratio: 1; left: 32px; bottom: 135px; }
+.job { top: 144px; right: 32px; width: min(245px, 38vw); padding: 13px 15px; }
+.job-status { color: #ffc88f; font-size: 10px; text-transform: uppercase; letter-spacing: .17em; font-weight: 750; }
+.job-status[data-phase="passed"] { color: #a8e0b9; }
+.job-status[data-phase="failed"] { color: #ffad9a; }
+.job-name { font: 400 25px Georgia, serif; margin: 4px 0; }
+.job-objective { color: #f2ebdb; font-size: 12px; margin: 0; }
+.jobs-board {
+  position: absolute; z-index: 3; inset: 0; display: grid; place-items: center; padding: 25px;
+  background: #0c202ac9;
+}
+.jobs-card {
+  width: min(480px, 100%); max-height: 90%; overflow: auto; padding: 24px; border-radius: 12px;
+  border: 1px solid #fff2d26e; background: #1a3440; box-shadow: 0 20px 72px #071924ad;
+}
+.jobs-card h2 { margin: 4px 0 17px; font: 400 42px Georgia, serif; }
+.jobs-card button {
+  width: 100%; text-align: left; padding: 11px 14px; margin: 0 0 8px; border-radius: 5px;
+  background: #244452; color: #fff5df; border: 1px solid #fff2d26e; cursor: pointer; font: inherit;
+}
+.jobs-card button:hover:enabled, .jobs-card button:focus-visible { background: #345866; outline: 2px solid #ffc88f; }
+.jobs-card button:disabled { opacity: .5; cursor: not-allowed; }
+.jobs-card button span { display: block; color: #ffc88f; font-size: 10px; letter-spacing: .15em; text-transform: uppercase; }
+.jobs-card button strong { display: block; font: 400 23px Georgia, serif; margin: 4px 0; }
+.jobs-card button small { display: block; font-size: 12px; }
+.jobs-card .close-jobs { text-align: center; margin: 5px 0 0; }
+kbd {
+  display: inline-block;
+  min-width: 23px;
+  padding: 4px 5px;
+  margin-right: 4px;
+  border: 1px solid #fff2d292;
+  border-radius: 3px;
+  background: #142c39e0;
+  color: #fff0ce;
+  font: inherit;
+  letter-spacing: .05em;
+  text-align: center;
+}
+.error { position: absolute; top: 38%; margin: 0; width: 100%; padding: 2rem; text-align: center; }
+
+@media (max-width: 760px) {
+  .masthead, .location, .minimap { left: 15px; }
+  .clock, .help, .job, .heat, .speedometer, .vehicle-info { right: 15px; }
+  .masthead, .clock { top: 16px; }
+  .location { bottom: 64px; }
+  .minimap { bottom: 155px; }
+  .help { bottom: 16px; left: 15px; justify-content: flex-start; }
+}
