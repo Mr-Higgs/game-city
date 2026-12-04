@@ -15,15 +15,20 @@ const storageKey = 'dade-city-settings';
 const validKey = (code: unknown): code is string => typeof code === 'string'
   && /^(Key[A-Z]|Digit[0-9]|Arrow(Up|Down|Left|Right)|Shift(Left|Right)|Space)$/.test(code);
 export const keyLabel = (code: string) => code.replace(/^Key|^Digit|^Arrow/, '').replace(/^Shift(Left|Right)$/, 'Shift');
+const defaultKeys = () => Object.fromEntries(actionNames.map(action => [action, actions[action][1]])) as Record<Action, string>;
 
 export class Settings {
   quality: Quality = 'balanced';
   audio = true;
-  keys = Object.fromEntries(actionNames.map(action => [action, actions[action][1]])) as Record<Action, string>;
+  keys = defaultKeys();
+
+  resetKeys() { this.keys = defaultKeys(); }
+
+  actionForKey(code: string) { return actionNames.find(action => this.keys[action] === code); }
 
   bind(action: Action, code: unknown) {
     if (!validKey(code)) return false;
-    const other = actionNames.find(key => this.keys[key] === code);
+    const other = this.actionForKey(code);
     if (other) this.keys[other] = this.keys[action];
     this.keys[action] = code;
     return true;

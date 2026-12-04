@@ -21,17 +21,11 @@ app.innerHTML = `
     <h1 class="brand">Dade <em>City</em></h1>
   </header>
   <time class="clock" aria-label="Local time"></time>
-  <section class="location" aria-label="Current location">
-    <div class="zone"></div><div class="district"></div><div class="street"></div>
-  </section>
-  <div class="vehicle-info" hidden></div>
-  <div class="speedometer" aria-label="Speedometer" hidden><b>0</b><span>km/h</span></div>
   <section class="heat" aria-label="Wanted level">
     <div class="stars"></div><div class="heat-status" aria-live="polite"></div>
     <progress class="arrest-progress" aria-label="Detention progress" max="1" value="0" hidden></progress>
   </section>
   <div class="busted" hidden><strong>Busted</strong><span>Returning to Glassreef Strand</span></div>
-  <canvas class="minimap" aria-label="North-up local map with mission waypoint and red patrol markers"></canvas>
   <section class="job" aria-label="Mission objective">
     <div class="job-status"></div><h2 class="job-name"></h2><p class="job-objective"></p>
   </section>
@@ -41,29 +35,54 @@ app.innerHTML = `
       <button type="button" class="close-jobs">Back to the city</button>
     </div>
   </section>
-  <div class="help">
-    <span><kbd data-keys="forward left back right"></kbd> Move</span>
-    <span class="on-foot"><kbd data-keys="run"></kbd> Run</span>
-    <span class="on-foot"><kbd data-keys="jump"></kbd> Jump</span>
-    <span class="on-foot"><kbd data-keys="lookLeft lookRight"></kbd> Look / Drag</span>
-    <span class="in-car" hidden><kbd data-keys="jump"></kbd> Handbrake</span>
-    <span class="vehicle-key"><kbd data-keys="vehicle"></kbd> Vehicle</span>
-    <span><kbd data-keys="jobs"></kbd> Jobs</span>
-    <span class="job-key" hidden><kbd data-keys="accept"></kbd> Accept</span>
-    <span><kbd data-keys="survey"></kbd> View</span>
-    <span><kbd data-keys="time"></kbd> Time</span>
-    <span><kbd>Esc</kbd> Pause</span>
+  <div class="lower-hud">
+    <div class="map-stack">
+      <canvas class="minimap" aria-label="North-up local map with mission waypoint and red patrol markers"></canvas>
+      <section class="location" aria-label="Current location">
+        <div class="zone"></div><div class="district"></div><div class="street"></div>
+      </section>
+    </div>
+    <div class="vehicle-stack">
+      <div class="speedometer" aria-label="Speedometer" hidden><b>0</b><span>km/h</span></div>
+      <div class="vehicle-info" hidden></div>
+    </div>
+    <div class="help">
+      <span><kbd data-keys="forward left back right"></kbd> <span class="move-label">Move</span></span>
+      <span class="on-foot"><kbd data-keys="run"></kbd> Run</span>
+      <span class="on-foot"><kbd data-keys="jump"></kbd> Jump</span>
+      <span class="on-foot"><kbd data-keys="lookLeft lookRight"></kbd> Look / Drag</span>
+      <span class="in-car" hidden><kbd data-keys="jump"></kbd> Handbrake</span>
+      <span class="vehicle-key"><kbd data-keys="vehicle"></kbd> Vehicle</span>
+      <span><kbd data-keys="jobs"></kbd> Jobs</span>
+      <span class="job-key" hidden><kbd data-keys="accept"></kbd> Accept</span>
+      <span><kbd data-keys="survey"></kbd> View</span>
+      <span><kbd data-keys="time"></kbd> Time</span>
+      <span><kbd>Esc</kbd> Pause</span>
+    </div>
   </div>
   <section class="game-menu" aria-label="Game menu">
     <div class="menu-card">
       <div class="zone">The Sunwake Coast</div><h2 class="menu-title">Dade <em>City</em></h2>
-      <div class="menu-home"><p class="menu-description">Four districts. Three cars. One coastline.</p><button class="play" disabled>Play</button><button class="open-settings">Settings</button></div>
+      <div class="menu-home">
+        <p class="menu-description">Four districts. Three cars. One coastline.</p>
+        <ul class="quick-controls" aria-label="Quick controls">
+          <li><kbd data-keys="forward left back right"></kbd> Move / drive</li>
+          <li><kbd data-keys="lookLeft lookRight"></kbd> Look on foot (or drag)</li>
+          <li><kbd data-keys="vehicle"></kbd> Enter / exit a nearby car</li>
+          <li><kbd>Esc</kbd> <span class="pause-hint">Pause</span></li>
+        </ul>
+        <button class="play" disabled>Play</button><button class="open-settings">Settings</button>
+      </div>
       <div class="settings-panel" hidden>
-        <label>Graphics quality <select class="quality"><option value="performance">Performance</option><option value="balanced">Balanced</option><option value="high">High</option></select></label>
-        <label>Synth audio <input class="sound" type="checkbox"></label>
-        <div class="bindings">${actionNames.map(action => `<label>${actions[action][0]} <button data-bind="${action}"></button></label>`).join('')}</div>
+        <label>Graphics quality <select class="quality" aria-describedby="quality-note"><option value="performance">Performance</option><option value="balanced">Balanced</option><option value="high">High</option></select></label>
+        <p class="settings-note" id="quality-note">Choose Performance if the game feels slow, or High for a sharper picture.</p>
+        <label>Sound effects <input class="sound" type="checkbox" aria-describedby="sound-note"></label>
+        <p class="settings-note" id="sound-note">Plays engine sounds and job cues. Free roaming on foot is quiet.</p>
+        <h3 class="bindings-title">Keyboard controls</h3>
+        <p class="settings-note">Select a key to change it. If the new key is in use, the two controls swap.</p>
+        <div class="bindings">${actionNames.map(action => `<div class="binding-row"><span>${actions[action][0]}</span><button data-bind="${action}"></button></div>`).join('')}</div>
         <p class="bind-status" aria-live="polite"></p>
-        <button class="settings-back">Back</button>
+        <div class="settings-actions"><button class="settings-back">Back</button><button class="reset-bindings">Reset keys</button></div>
       </div>
     </div>
   </section>
@@ -107,10 +126,11 @@ async function start() {
   app.prepend(renderer.domElement);
 
   const clock = app.querySelector<HTMLTimeElement>('.clock')!;
-  const zone = app.querySelector<HTMLElement>('.zone')!;
+  const zone = app.querySelector<HTMLElement>('.location .zone')!;
   const district = app.querySelector<HTMLElement>('.district')!;
   const street = app.querySelector<HTMLElement>('.street')!;
   const mode = app.querySelector<HTMLElement>('.mode')!;
+  const moveLabel = app.querySelector<HTMLElement>('.move-label')!;
   const footHints = app.querySelectorAll<HTMLElement>('.on-foot');
   const driveHints = app.querySelectorAll<HTMLElement>('.in-car');
   const vehicleKey = app.querySelector<HTMLElement>('.vehicle-key')!;
@@ -140,6 +160,9 @@ async function start() {
   const menu = app.querySelector<HTMLElement>('.game-menu')!;
   const menuTitle = menu.querySelector<HTMLElement>('.menu-title')!;
   const home = menu.querySelector<HTMLElement>('.menu-home')!;
+  const description = menu.querySelector<HTMLElement>('.menu-description')!;
+  const pauseHint = menu.querySelector<HTMLElement>('.pause-hint')!;
+  const openSettings = menu.querySelector<HTMLButtonElement>('.open-settings')!;
   const settingsPanel = menu.querySelector<HTMLElement>('.settings-panel')!;
   const play = menu.querySelector<HTMLButtonElement>('.play')!;
   const quality = menu.querySelector<HTMLSelectElement>('.quality')!;
@@ -152,26 +175,33 @@ async function start() {
     app.querySelectorAll<HTMLElement>('[data-keys]').forEach(hint => {
       hint.textContent = (hint.dataset.keys!.split(' ') as Action[]).map(action => keyLabel(settings.keys[action])).join(' ');
     });
-    bindingButtons.forEach(button => { button.textContent = keyLabel(settings.keys[button.dataset.bind as Action]); });
+    bindingButtons.forEach(button => {
+      const action = button.dataset.bind as Action;
+      button.textContent = keyLabel(settings.keys[action]);
+      button.setAttribute('aria-label', `${actions[action][0]}: ${button.textContent}`);
+      button.removeAttribute('data-listening');
+    });
   };
-  const setSettings = (open: boolean) => {
+  const setSettings = (open: boolean, focusTarget = openSettings) => {
     home.hidden = open;
     settingsPanel.hidden = !open;
     binding = null;
     bindStatus.textContent = '';
     menuTitle.innerHTML = open ? 'Settings' : playing ? 'Paused' : 'Dade <em>City</em>';
     if (open) quality.focus();
-    else play.focus();
+    else focusTarget.focus();
   };
   play.disabled = false;
   play.addEventListener('click', () => {
     playing = true;
     play.textContent = 'Resume';
+    description.textContent = 'Pick up where you left off.';
+    pauseHint.textContent = 'Resume';
     menu.hidden = true;
     window.document.activeElement instanceof HTMLElement && window.document.activeElement.blur();
     audio.unlock();
   });
-  menu.querySelector('.open-settings')!.addEventListener('click', () => setSettings(true));
+  openSettings.addEventListener('click', () => setSettings(true));
   menu.querySelector('.settings-back')!.addEventListener('click', () => setSettings(false));
   quality.value = settings.quality;
   quality.addEventListener('change', () => {
@@ -186,9 +216,26 @@ async function start() {
     audio.unlock();
   });
   bindingButtons.forEach(button => button.addEventListener('click', () => {
+    button.focus();
     binding = button.dataset.bind as Action;
+    refreshBindings();
+    button.dataset.listening = '';
+    button.textContent = '…';
     bindStatus.textContent = `Press a key for ${actions[binding][0]} (Esc cancels)`;
   }));
+  settingsPanel.addEventListener('focusout', event => {
+    if (!(event.target instanceof HTMLButtonElement) || !event.target.hasAttribute('data-listening')) return;
+    binding = null;
+    bindStatus.textContent = 'Key change canceled.';
+    refreshBindings();
+  });
+  menu.querySelector('.reset-bindings')!.addEventListener('click', () => {
+    binding = null;
+    settings.resetKeys();
+    settings.save();
+    refreshBindings();
+    bindStatus.textContent = 'Default keys restored.';
+  });
   refreshBindings();
   const direction = new THREE.Vector2();
   const mapForward = new THREE.Vector3();
@@ -230,6 +277,7 @@ async function start() {
   canvas.addEventListener('lostpointercapture', () => { pointer = -1; });
   function updateMode() {
     mode.textContent = survey ? 'City Survey' : activeCar ? 'Driving' : 'Free Roam';
+    moveLabel.textContent = activeCar && !survey ? 'Drive' : 'Move';
     footHints.forEach(hint => { hint.hidden = survey || activeCar !== null; });
     driveHints.forEach(hint => { hint.hidden = survey || activeCar === null; });
     vehicleKey.hidden = survey;
@@ -270,14 +318,22 @@ async function start() {
     if (!menu.hidden) {
       if (event.repeat) return;
       if (binding) {
+        if (event.code === 'Tab') return;
         event.preventDefault();
-        if (event.code !== 'Escape' && !settings.bind(binding, event.code)) {
+        const action = binding;
+        const other = settings.actionForKey(event.code);
+        if (event.code === 'Escape') {
+          bindStatus.textContent = 'Key change canceled.';
+        } else if (!settings.bind(action, event.code)) {
           bindStatus.textContent = 'Use a letter, number, arrow, Shift, or Space.';
           return;
+        } else {
+          settings.save();
+          bindStatus.textContent = other && other !== action
+            ? `Swapped ${actions[action][0]} and ${actions[other][0]}.`
+            : `${actions[action][0]}: ${keyLabel(settings.keys[action])}.`;
         }
         binding = null;
-        bindStatus.textContent = '';
-        settings.save();
         refreshBindings();
       } else if (event.code === 'Escape') {
         if (!settingsPanel.hidden) setSettings(false);
@@ -290,7 +346,7 @@ async function start() {
       else {
         keys.clear();
         menu.hidden = false;
-        setSettings(false);
+        setSettings(false, play);
         audio.update(false, 0, 0);
       }
       return;

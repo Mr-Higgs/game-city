@@ -22,3 +22,20 @@ test('restores persisted settings and ignores malformed values', () => {
   restored.restore('{"quality":"unknown","audio":1,"keys":{"time":"Escape"}}');
   assert.deepEqual(restored, settings);
 });
+
+test('reset restores only default bindings, including both sides of a swap', () => {
+  const settings = new Settings();
+  settings.quality = 'performance';
+  settings.audio = false;
+  settings.bind('vehicle', 'KeyW');
+  settings.bind('jump', 'ArrowUp');
+  assert.equal(settings.actionForKey('KeyW'), 'vehicle');
+
+  settings.resetKeys();
+
+  assert.deepEqual(settings.keys, new Settings().keys);
+  assert.equal(settings.actionForKey('KeyW'), 'forward');
+  assert.equal(settings.actionForKey('ArrowUp'), undefined);
+  assert.equal(settings.quality, 'performance');
+  assert.equal(settings.audio, false);
+});
