@@ -114,8 +114,12 @@ function boatModel() {
   const group = new THREE.Group();
   const outline = [[-1.13, -2.85], [1.13, -2.85], [1.36, 1.05], [.87, 2.38], [0, 3.32], [-.87, 2.38], [-1.36, 1.05]];
   const vertices: number[] = [];
+  const uvs: number[] = [];
   for (const [scale, y] of [[.64, -.57], [1, .43]]) {
-    for (const [x, z] of outline) vertices.push(x * scale, y + Math.max(0, z - 1) * .13, z * scale);
+    for (const [x, z] of outline) {
+      vertices.push(x * scale, y + Math.max(0, z - 1) * .13, z * scale);
+      uvs.push(x * scale * 0.35 + 0.5, z * scale * 0.35 + 0.5);
+    }
   }
   const sides: number[] = [], top: number[] = [];
   const count = outline.length;
@@ -126,6 +130,7 @@ function boatModel() {
   for (let i = 1; i < count - 1; i++) top.push(count, count + i + 1, count + i);
   const hull = new THREE.BufferGeometry();
   hull.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  hull.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   hull.setIndex([...sides, ...top]);
   hull.addGroup(0, sides.length, 0);
   hull.addGroup(sides.length, top.length, 1);
