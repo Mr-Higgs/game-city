@@ -220,3 +220,11 @@ kbd {
   .help { gap: 4px 8px; padding: 4px 6px; }
   .help kbd { padding: 2px 4px; }
 }
+
+@media (max-width: 480px) and (max-height: 480px) {
+  .job { width: min(245px, 60vw); }
+  .lower-hud { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .location { max-width: 100%; overflow-wrap: anywhere; }
+  .vehicle-stack { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .vehicle-info { grid-column: 2; overflow-wrap: anywhere; }
+}
