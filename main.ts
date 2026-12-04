@@ -122,9 +122,9 @@ async function start() {
   const camera = new THREE.PerspectiveCamera(54, 1, .2, 1300);
   const rendering = await (async () => {
     if (rendererChoice(location.search) === 'webgpu') {
-      const [{ WebGPURenderer }, { nodeSceneLighting }, { NodeRenderPipeline }, { releaseDisposedInstances }] = await Promise.all([
+      const [{ WebGPURenderer }, { nodeSceneLighting }, { NodeRenderPipeline }, { releaseDisposedInstances }, { nodeCityBatching }] = await Promise.all([
         import('three/webgpu'), import('./node-scene'), import('./node-render-pipeline'),
-        import('./node-render-resources'),
+        import('./node-render-resources'), import('./node-instance-batches'),
       ]);
       const renderer = new WebGPURenderer({ powerPreference: 'high-performance' });
       await renderer.init();
@@ -137,6 +137,7 @@ async function start() {
           renderer,
           backend: webgpu ? 'WebGPU' : 'WebGL 2 (node fallback)',
           nodes: nodeSceneLighting(renderer, scene),
+          batching: webgpu ? nodeCityBatching(renderer) : undefined,
           graphics: new NodeRenderPipeline(renderer, scene, camera),
           legacy: undefined,
         };
@@ -148,11 +149,11 @@ async function start() {
     renderer.shadowMap.type = THREE.PCFShadowMap;
     const hdr = canRenderHdr(renderer);
     const graphics = hdr ? new WebGLPipeline(renderer, scene, camera) : new DirectWebGLPipeline(renderer, scene, camera);
-    return { renderer, backend: graphics.backend, graphics, nodes: undefined, legacy: hdr ? renderer : undefined };
+    return { renderer, backend: graphics.backend, graphics, nodes: undefined, batching: undefined, legacy: hdr ? renderer : undefined };
   })();
-  const { renderer, backend, nodes, graphics, legacy } = rendering;
+  const { renderer, backend, nodes, batching, graphics, legacy } = rendering;
   const hdr = !(graphics instanceof DirectWebGLPipeline);
-  const city = new City(nodes?.materials);
+  const city = new City(nodes?.materials, batching);
   scene.add(city.group);
   const lighting = new Lighting(scene, camera, legacy, nodes);
   const weather = new Weather();

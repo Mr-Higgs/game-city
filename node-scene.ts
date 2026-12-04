@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js';
 import { MeshStandardNodeMaterial, PMREMGenerator, type NodeBuilder, type WebGPURenderer } from 'three/webgpu';
 import {
-  Fn, diffuseColor, dot, float, floor, fract, instancedBufferAttribute, materialReference, max, mix, normalView,
+  Fn, attribute, diffuseColor, dot, float, floor, fract, instancedBufferAttribute, materialReference, max, mix, normalView,
   positionView, positionWorld, reference, sin, smoothstep, step, texture, uv, varying, varyingProperty, vec2, vec3, vec4,
 } from 'three/tsl';
 import { oceanNode, environmentNode, rainNode, skyNode } from './scene-atmosphere-nodes.ts';
 import type { SceneLighting, SceneMaterials, SceneShadows } from './scene-materials.ts';
 import { cascadeSplits, shadowSettings } from './cascade-shadows.ts';
+import { batchMatrixColumn } from './node-instance-batches.ts';
 
 function surface<T extends MeshStandardNodeMaterial>(legacy: THREE.MeshStandardMaterial, material: T) {
   const { name, color, map, normalMap, roughnessMap, emissiveMap, emissive, emissiveIntensity, metalness,
@@ -34,13 +35,13 @@ function surfaceNormal(map: THREE.Texture, atlas: ReturnType<typeof vec2>) {
 
 const facadeKey = (bay: THREE.Vector2) => varying(Fn((builder: NodeBuilder) => {
   const mesh = builder.object as THREE.InstancedMesh;
-  const matrix = new THREE.InstancedInterleavedBuffer(mesh.instanceMatrix.array, 16, 1);
-  const column = (offset: number) => vec4(instancedBufferAttribute(matrix, 'vec4', 16, offset));
-  const meters = vec2(column(0).xyz.length(), column(4).xyz.length());
-  const phase = floor(column(8).xyz.length().mul(7));
+  const matrix = mesh.isInstancedMesh && new THREE.InstancedInterleavedBuffer(mesh.instanceMatrix.array, 16, 1);
+  const column = (i: number) => matrix ? vec4(instancedBufferAttribute(matrix, 'vec4', 16, i * 4)) : batchMatrixColumn(i);
+  const meters = vec2(column(0).xyz.length(), column(1).xyz.length());
+  const phase = floor(column(2).xyz.length().mul(7));
   const bays = max(vec2(1), floor(meters.div(vec2(bay.x, bay.y)).add(.5)));
   const atlas = uv().mul(bays).add(vec2(phase, floor(phase.mul(.71)))).mul(.25);
-  const translation = column(12);
+  const translation = column(3);
   return vec4(atlas, translation.xz.add(vec2(phase, translation.y)));
 })());
 
@@ -65,7 +66,8 @@ export const nodeSceneMaterials: SceneMaterials = {
     const atlas = key.xy;
     const roughnessMap = legacy.roughnessMap && texture(legacy.roughnessMap, atlas);
     const color = legacy.map ? texture(legacy.map, atlas) : vec4(1);
-    const tint = varyingProperty('vec3', 'vInstanceColor');
+    const tint = Fn((builder: NodeBuilder) => (builder.object as THREE.InstancedMesh).isInstancedMesh
+      ? varyingProperty('vec3', 'vInstanceColor') : attribute<'vec3'>('color', 'vec3'))();
     material.facadeColor = vec3(color.rgb.mul(roughnessMap ? mix(vec3(1), tint, roughnessMap.b) : tint));
     if (legacy.normalMap) material.normalNode = surfaceNormal(legacy.normalMap, atlas);
     if (roughnessMap) {

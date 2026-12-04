@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { NodeMaterial, type WebGPURenderer } from 'three/webgpu';
 import { depth, Discard, Fn, normalView, screenUV, texture, uniform, vec4 } from 'three/tsl';
 import { reflectionStrength } from './render-reflections.ts';
+import { SharedBatchGeometry, batchPosition } from './node-instance-batches.ts';
 
 export class NodeGlossyMask {
   readonly target = new THREE.RenderTarget(1, 1, {
@@ -11,6 +12,7 @@ export class NodeGlossyMask {
   private readonly clear = Object.assign(new THREE.Color(), { a: 1 });
   private readonly proxies = new WeakMap<THREE.Mesh, THREE.Mesh>();
   private readonly material = new NodeMaterial();
+  private readonly cityMaterial = new NodeMaterial();
 
   constructor(sceneDepth: THREE.DepthTexture) {
     const strength = uniform(0).onObjectUpdate(({ object }) => object?.userData.reflectionStrength ?? 0);
@@ -19,6 +21,8 @@ export class NodeGlossyMask {
       Discard(depth.greaterThan(base.add(.000006)));
       return vec4(normalView.mul(.5).add(.5), strength);
     })();
+    this.cityMaterial.fragmentNode = this.material.fragmentNode;
+    this.cityMaterial.positionNode = batchPosition;
   }
 
   render(renderer: WebGPURenderer, source: THREE.Scene, camera: THREE.Camera, wetness: number, wetOnly: boolean) {
@@ -42,6 +46,16 @@ export class NodeGlossyMask {
           };
           mesh.addEventListener('dispose', dispose);
           proxy = instance;
+        } else if (mesh.geometry instanceof SharedBatchGeometry) {
+          const geometry = mesh.geometry;
+          const cityProxy = new THREE.Mesh(geometry, this.cityMaterial);
+          const dispose = () => {
+            geometry.removeEventListener('dispose', dispose);
+            cityProxy.removeFromParent();
+            this.proxies.delete(mesh);
+          };
+          geometry.addEventListener('dispose', dispose);
+          proxy = cityProxy;
         } else proxy = new THREE.Mesh(mesh.geometry, this.material);
         proxy.matrixAutoUpdate = false;
         this.proxies.set(mesh, proxy);

@@ -48,6 +48,11 @@ export type Surface =
 export type SolidBox = { x: number; y: number; z: number; w: number; h: number; d: number };
 type Stamp = { matrix: THREE.Matrix4; tint: number };
 type ChunkData = { group: THREE.Group; detail: THREE.Group; solids: SolidBox[] };
+export interface CityBatching {
+  material(source: THREE.Material): THREE.Material;
+  mesh(shape: THREE.BufferGeometry, material: THREE.Material, stamps: readonly Stamp[]): THREE.Mesh;
+  dispose(mesh: THREE.Mesh): void;
+}
 
 function createPalmFrondGeometry(): THREE.BufferGeometry {
   // Arched, tapered palm frond extending along +X from origin (0..1)
@@ -178,7 +183,7 @@ class Stamps {
     this.add('pool', tint, x, y, z, w, 1, d, detail, 0, 0, surface);
   }
 
-  finish(materials: Record<Surface, THREE.Material>): ChunkData {
+  finish(materials: Record<Surface, THREE.Material>, batching?: CityBatching): ChunkData {
     const group = new THREE.Group();
     if (this.models.length) group.add(...this.models);
     const detail = new THREE.Group();
@@ -186,14 +191,18 @@ class Stamps {
     group.add(detail);
     for (const [key, batch] of this.batches) {
       const [shape, surface, level] = key.split(':') as [Shape, Surface, string];
-      const mesh = new THREE.InstancedMesh(shapes[shape], materials[surface], batch.length);
+      const mesh = batching
+        ? batching.mesh(shapes[shape], materials[surface], batch)
+        : new THREE.InstancedMesh(shapes[shape], materials[surface], batch.length);
       mesh.castShadow = !nonCastingSurfaces.has(surface);
       mesh.receiveShadow = surface !== 'pool';
-      batch.forEach(({ matrix, tint }, i) => {
-        mesh.setMatrixAt(i, matrix);
-        mesh.setColorAt(i, color.setHex(tint));
-      });
-      mesh.computeBoundingSphere();
+      if (mesh instanceof THREE.InstancedMesh) {
+        batch.forEach(({ matrix, tint }, i) => {
+          mesh.setMatrixAt(i, matrix);
+          mesh.setColorAt(i, color.setHex(tint));
+        });
+        mesh.computeBoundingSphere();
+      }
       (level === 'detail' ? detail : group).add(mesh);
     }
     return { group, detail, solids: this.solids };
@@ -660,8 +669,10 @@ export class City {
   private readonly poolMat: THREE.MeshBasicMaterial;
   private readonly ocean: THREE.Mesh<THREE.PlaneGeometry, THREE.Material>;
   private readonly oceanUniforms: THREE.ShaderMaterial['uniforms'];
+  private readonly batching?: CityBatching;
 
-  constructor(nodes?: SceneMaterials) {
+  constructor(nodes?: SceneMaterials, batching?: CityBatching) {
+    this.batching = batching;
     this.wallMaterials = {
       prism: wallMaterial('prism', this.windows, this.nightSeed, nodes),
       reef: wallMaterial('reef', this.windows, this.nightSeed, nodes),
@@ -797,6 +808,15 @@ export class City {
       paint: streetMaterial('paint', 2.8, undefined, nodes),
       iron: streetMaterial('iron'),
     };
+    if (batching) {
+      for (const name of Object.keys(this.materials) as Surface[]) {
+        this.materials[name] = batching.material(this.materials[name]);
+      }
+      this.glassMat = this.materials.glass as THREE.MeshPhysicalMaterial;
+      this.glowMat = this.materials.glow as THREE.MeshStandardMaterial;
+      this.neonMat = this.materials.neon as THREE.MeshBasicMaterial;
+      this.poolMat = this.materials.pool as THREE.MeshBasicMaterial;
+    }
 
     const base = new THREE.Mesh(
       new THREE.PlaneGeometry(COAST + CITY_EDGE, CITY_EDGE * 2),
@@ -945,7 +965,7 @@ export class City {
       if (!chunk) {
         const s = new Stamps();
         for (let u = 0; u < 2; u++) for (let v = 0; v < 2; v++) gridTile(s, i * CHUNK + u * TILE, j * CHUNK + v * TILE);
-        chunk = s.finish(this.materials);
+        chunk = s.finish(this.materials, this.batching);
         this.chunks.set(key, chunk);
         this.group.add(chunk.group);
       }
@@ -958,6 +978,7 @@ export class City {
       this.group.remove(chunk.group);
       chunk.group.traverse(obj => {
         if (obj instanceof THREE.InstancedMesh) obj.dispose();
+        else if (obj instanceof THREE.Mesh) this.batching?.dispose(obj);
       });
       this.chunks.delete(key);
     }
