@@ -8,8 +8,8 @@ export const carTypes = {
   compact: { label: 'Kite Compact', color: 0xf6c561, w: 1.65, d: 3.28, cabin: .67, mass: 690, force: 3400, max: 26, grip: 1.92 },
 };
 export type CarType = keyof typeof carTypes;
-export type DriveInput = { steer: number; throttle: number; handbrake: boolean };
-export const parked: DriveInput = { steer: 0, throttle: 0, handbrake: true };
+export type DriveInput = { steer: number; throttle: number; handbrake: boolean; parking?: boolean };
+export const parked: DriveInput = { steer: 0, throttle: 0, handbrake: true, parking: true };
 
 const cube = new THREE.BoxGeometry();
 const tire = new THREE.CylinderGeometry(.32, .32, .225, 12).rotateZ(Math.PI / 2);
@@ -130,7 +130,7 @@ export class Vehicle {
     const decel = (input.throttle < 0 && speed > 1.4) || (input.throttle > 0 && speed < -1.4);
     const reduced = speed * input.throttle > 0 ? 1 - Math.min(1, Math.abs(speed) / (input.throttle > 0 ? max : 8.5)) : 1;
     const thrust = decel ? 0 : input.throttle * force * reduced * (input.throttle < 0 ? .55 : 1);
-    const rearBrake = Math.hypot(x, z) < 2 ? 95 : 10;
+    const rearBrake = input.parking || Math.hypot(x, z) < 2 ? 95 : 10;
     this.steering = THREE.MathUtils.damp(this.steering, -input.steer * (.56 / (1 + Math.abs(speed) * .038)), 9, dt);
     for (let i = 0; i < 4; i++) {
       const front = i % 2 === 0;

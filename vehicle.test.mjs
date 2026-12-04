@@ -168,3 +168,17 @@ test('a rolling handbrake turns more sharply without using the parking brake for
   assert.ok(Math.abs(slide.yaw) > Math.abs(regular.yaw), `yaw: ${slide.yaw} vs ${regular.yaw}`);
   assert.ok(slide.speed > regular.speed * .57, `slide speed: ${slide.speed} vs ${regular.speed}`);
 });
+
+test('a wagon abandoned at exit speed uses the full parking hold immediately', async () => {
+  const physics = await Physics.create(20, 20, -40, 40, 40);
+  const car = new Vehicle('wagon', physics.world, new Scene(), 0, 0, 0);
+  const tick = () => physics.step(0, 0, () => car.step(parked, STEP));
+  for (let i = 0; i < 30; i++) tick();
+  car.body.setLinvel({ x: 0, y: 0, z: 3.5 }, true);
+  tick();
+  assert.equal(car.controller.wheelBrake(1), 95);
+  for (let i = 0; i < 89; i++) tick();
+  car.sync();
+  assert.ok(car.position.z < 1.9, `parked wagon rolled ${car.position.z} m`);
+  assert.ok(car.speed < .2, `parked wagon still moving at ${car.speed} m/s`);
+});
