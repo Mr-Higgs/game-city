@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { CITY_EDGE, COAST, TILE, districtAt, districts, northUpBearing } from './districts';
 import type { Point } from './lanes';
+import { minimapWaypoint } from './minimap';
 import { distanceTo, type MissionBook } from './missions';
 
 const colors = { reef: '#b38f79', prism: '#608685', ember: '#826b61', lago: '#718b70' };
 const mapSize = 192;
+const mapFooter = 23;
 const zoom = .76;
 
 export class Wayfinding {
@@ -64,7 +66,7 @@ export class Wayfinding {
     return canvas;
   }
 
-  update(book: MissionBook, position: Point, forward: Point, seconds: number, canStart: boolean, patrols: readonly Point[]) {
+  update(book: MissionBook, position: Point, forward: Point, seconds: number, objective: string, patrols: readonly Point[]) {
     const target = book.target;
     this.marker.visible = !!target;
     if (target) {
@@ -75,7 +77,6 @@ export class Wayfinding {
     const name = book.selected.name;
     const status = book.phase === 'active' ? `${Math.ceil(book.remaining)}s  /  ${target ? Math.round(distanceTo(position, target)) + 'm' : 'Getaway'}`
       : book.phase === 'passed' ? 'Mission passed' : book.phase === 'failed' ? 'Mission failed' : 'Job available';
-    const objective = canStart && book.phase === 'offer' ? 'Accept this job at the marker.' : book.objective;
     this.flag.dataset.phase = book.phase;
     if (this.name.textContent !== name) this.name.textContent = name;
     if (this.detail.textContent !== objective) this.detail.textContent = objective;
@@ -89,8 +90,9 @@ export class Wayfinding {
     ctx.drawImage(this.background, middle - (position.x + CITY_EDGE) * zoom, middle - (position.z + CITY_EDGE) * zoom,
       this.background.width * zoom, this.background.height * zoom);
     if (target) {
-      const x = THREE.MathUtils.clamp(middle + (target.x - position.x) * zoom, 11, mapSize - 11);
-      const y = THREE.MathUtils.clamp(middle + (target.z - position.z) * zoom, 11, mapSize - 11);
+      const { x, y } = minimapWaypoint({
+        x: (target.x - position.x) * zoom, z: (target.z - position.z) * zoom,
+      }, mapSize, mapFooter, 11);
       ctx.strokeStyle = '#fef1da9c';
       ctx.setLineDash([3, 4]);
       ctx.beginPath(); ctx.moveTo(middle, middle); ctx.lineTo(x, y); ctx.stroke();
@@ -120,7 +122,7 @@ export class Wayfinding {
     ctx.font = 'bold 9px system-ui';
     ctx.fillText('N', 12, 17);
     ctx.fillStyle = '#142c39e8';
-    ctx.fillRect(0, mapSize - 23, mapSize, 23);
+    ctx.fillRect(0, mapSize - mapFooter, mapSize, mapFooter);
     ctx.fillStyle = '#fff5df';
     ctx.textAlign = 'center';
     ctx.font = '600 11px system-ui';
