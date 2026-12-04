@@ -1,6 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import type { Physics } from './physics';
+import { woodTextures } from './textures.ts';
 import type { DriveInput } from './vehicle';
 
 export const pier = { start: 429, end: 486, z: -119, halfWidth: 2.4, deck: .16 };
@@ -9,11 +10,13 @@ const hullRadius = 3.38;
 const shore = 463;
 const reach = 7.2;
 const cube = new THREE.BoxGeometry();
-const material = (color: number) => new THREE.MeshLambertMaterial({ color });
+const material = (color: number, roughness = 0.72, metalness = 0.06) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 const box = (group: THREE.Group, finish: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) => {
   const mesh = new THREE.Mesh(cube, finish);
   mesh.position.set(x, y, z);
   mesh.scale.set(w, h, d);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
   group.add(mesh);
   return mesh;
 };
@@ -21,10 +24,31 @@ const box = (group: THREE.Group, finish: THREE.Material, x: number, y: number, z
 export function pierModel(scene: THREE.Scene, coastWall: number) {
   const { start, end, z, halfWidth, deck } = pier;
   const group = new THREE.Group();
-  const timber = material(0xa96d42);
-  const trim = material(0x684337);
-  const posts = material(0x33525a);
-  const caps = material(0xf9cd80);
+  const woodTex = woodTextures();
+  const timber = new THREE.MeshStandardMaterial({
+    color: 0xa6734b,
+    map: woodTex?.map ?? null,
+    bumpMap: woodTex?.bumpMap ?? null,
+    bumpScale: 0.055,
+    roughness: 0.82,
+    metalness: 0.02,
+  });
+  const trim = new THREE.MeshStandardMaterial({
+    color: 0x5d3d2f,
+    map: woodTex?.map ?? null,
+    bumpMap: woodTex?.bumpMap ?? null,
+    bumpScale: 0.04,
+    roughness: 0.86,
+    metalness: 0.04,
+  });
+  const posts = new THREE.MeshStandardMaterial({ color: 0x2c4248, roughness: 0.55, metalness: 0.35 });
+  const caps = new THREE.MeshStandardMaterial({
+    color: 0xffd794,
+    emissive: 0xffbe64,
+    emissiveIntensity: 0.55,
+    roughness: 0.25,
+    metalness: 0.2,
+  });
   const sign = document.createElement('canvas');
   sign.width = 512;
   sign.height = 128;
@@ -42,14 +66,19 @@ export function pierModel(scene: THREE.Scene, coastWall: number) {
   ink.fillText('G L A S S R E E F   S T R A N D', 256, 99);
   const signTexture = new THREE.CanvasTexture(sign);
   signTexture.colorSpace = THREE.SRGBColorSpace;
-  const board = new THREE.Mesh(new THREE.PlaneGeometry(4.1, 1.025),
-    new THREE.MeshBasicMaterial({ map: signTexture }));
+  const board = new THREE.Mesh(
+    new THREE.PlaneGeometry(4.1, 1.025),
+    new THREE.MeshStandardMaterial({ map: signTexture, roughness: 0.52, metalness: 0.08 }),
+  );
   board.rotation.y = -Math.PI / 2;
   board.position.set(start + .3, 2.78, z);
+  board.castShadow = true;
   group.add(board);
   box(group, trim, start + .38, 2.78, z, .14, 1.06, 4.16);
-  box(group, timber, (start + end) / 2, deck - .13, z, end - start, .26, halfWidth * 2);
+  const deckMesh = box(group, timber, (start + end) / 2, deck - .13, z, end - start, .26, halfWidth * 2);
+  deckMesh.castShadow = false;
   const seams = new THREE.InstancedMesh(cube, trim, 113);
+  seams.receiveShadow = true;
   const matrix = new THREE.Matrix4().makeScale(.017, .012, halfWidth * 2);
   for (let i = 0; i < seams.count; i++) {
     matrix.setPosition(start + .5 + i * .5, deck, z);
@@ -101,25 +130,63 @@ function boatModel() {
   hull.addGroup(0, sides.length, 0);
   hull.addGroup(sides.length, top.length, 1);
   hull.computeVertexNormals();
-  const orange = material(0xe87c43);
-  const ivory = material(0xffe3ad);
-  const sea = material(0x285866);
-  const graphite = material(0x243941);
-  group.add(new THREE.Mesh(hull.toNonIndexed(), [
-    new THREE.MeshLambertMaterial({ color: 0xf2874d, flatShading: true, side: THREE.DoubleSide }),
-    new THREE.MeshLambertMaterial({ color: 0xf4e1bc, flatShading: true, side: THREE.DoubleSide }),
-  ]));
+  const woodTex = woodTextures();
+  const orange = new THREE.MeshPhysicalMaterial({ color: 0xdc622d, roughness: 0.16, metalness: 0.15, clearcoat: 1.0, clearcoatRoughness: 0.06, envMapIntensity: 1.4 });
+  const ivory = new THREE.MeshStandardMaterial({ color: 0xf4e4c8, roughness: 0.42, metalness: 0.05 });
+  const sea = new THREE.MeshPhysicalMaterial({ color: 0x1d4b59, roughness: 0.22, metalness: 0.18, clearcoat: 0.8 });
+  const graphite = new THREE.MeshStandardMaterial({ color: 0x202c32, roughness: 0.32, metalness: 0.65 });
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xdbe2e6, roughness: 0.14, metalness: 0.92, envMapIntensity: 1.5 });
+  const windshield = new THREE.MeshPhysicalMaterial({
+    color: 0x1a3844,
+    roughness: 0.06,
+    metalness: 0.15,
+    clearcoat: 1.0,
+    transparent: true,
+    opacity: 0.78,
+    envMapIntensity: 1.7,
+  });
+  const hullMesh = new THREE.Mesh(hull, [
+    new THREE.MeshPhysicalMaterial({
+      color: 0xe66f36,
+      roughness: 0.14,
+      metalness: 0.12,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      envMapIntensity: 1.4,
+      side: THREE.DoubleSide,
+    }),
+    new THREE.MeshStandardMaterial({
+      color: 0xe6cfb0,
+      map: woodTex?.map ?? null,
+      bumpMap: woodTex?.bumpMap ?? null,
+      bumpScale: 0.03,
+      roughness: 0.62,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+    }),
+  ]);
+  hullMesh.castShadow = true;
+  hullMesh.receiveShadow = true;
+  group.add(hullMesh);
   for (const side of [-1, 1]) {
     box(group, sea, side * 1.18, .47, -.65, .16, .15, 3.55);
+    box(group, chrome, side * 1.18, .58, .3, .04, .04, 2.2);
     box(group, ivory, side * .56, .61, -.76, .65, .32, .72);
     box(group, sea, side * .56, .82, -1.07, .65, .65, .16);
     box(group, graphite, side * .66, .27, -2.9, .48, .79, .6);
     box(group, orange, side * .66, .67, -2.9, .48, .16, .6);
-    box(group, material(side > 0 ? 0x78f0bb : 0xff5454), side * .99, .54, 1.6, .18, .12, .19);
+    const navMat = new THREE.MeshStandardMaterial({
+      color: side > 0 ? 0x78f0bb : 0xff5454,
+      emissive: side > 0 ? 0x35e095 : 0xff3030,
+      emissiveIntensity: 1.3,
+      roughness: 0.18,
+    });
+    box(group, navMat, side * .99, .54, 1.6, .18, .12, .19);
   }
   box(group, sea, 0, .65, .31, 1.76, .42, .66);
   box(group, ivory, 0, .87, .36, 1.88, .16, .77);
-  box(group, material(0x68949b), 0, 1.05, .54, 1.62, .35, .09).rotation.x = .29;
+  box(group, windshield, 0, 1.05, .54, 1.62, .35, .07).rotation.x = .29;
+  box(group, chrome, 0, 1.22, .59, 1.66, .03, .04);
   box(group, orange, 0, .57, 1.69, 1.02, .07, 1.15);
   return group;
 }

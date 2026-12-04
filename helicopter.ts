@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { CITY_EDGE, COAST } from './districts.ts';
 import type { Physics } from './physics';
+import { contactShadowTexture } from './textures.ts';
 
 export type FlightInput = { yaw: number; pitch: number; collective: number };
 type Pad = { x: number; z: number; yaw: number; color: number };
@@ -10,26 +11,42 @@ const skidHeight = .68;
 const ceiling = 148;
 const down = { x: 0, y: -1, z: 0 };
 const box = new THREE.BoxGeometry();
-const hull = new THREE.SphereGeometry(1, 14, 8);
-const tube = new THREE.CylinderGeometry(.5, .5, 1, 8);
-const metal = new THREE.MeshLambertMaterial({ color: 0x293740 });
-const trim = new THREE.MeshLambertMaterial({ color: 0xf1e1bf });
-const glass = new THREE.MeshPhongMaterial({ color: 0x304f5d, shininess: 62 });
-const blades = new THREE.MeshLambertMaterial({ color: 0x242b30 });
-const port = new THREE.MeshBasicMaterial({ color: 0xff6456 });
-const starboard = new THREE.MeshBasicMaterial({ color: 0xb8ffe4 });
-const disc = new THREE.CircleGeometry(4.15, 32);
+const hull = new THREE.SphereGeometry(1, 24, 16);
+const tube = new THREE.CylinderGeometry(.5, .5, 1, 14);
+const metal = new THREE.MeshStandardMaterial({ color: 0x2a353c, roughness: 0.32, metalness: 0.78, envMapIntensity: 1.3 });
+const trim = new THREE.MeshStandardMaterial({ color: 0xf1e1bf, roughness: 0.35, metalness: 0.25 });
+const glass = new THREE.MeshPhysicalMaterial({
+  color: 0x162933,
+  roughness: 0.05,
+  metalness: 0.18,
+  clearcoat: 1.0,
+  clearcoatRoughness: 0.04,
+  envMapIntensity: 1.75,
+});
+const blades = new THREE.MeshStandardMaterial({ color: 0x1d2328, roughness: 0.42, metalness: 0.45 });
+const port = new THREE.MeshStandardMaterial({ color: 0xff5a4c, emissive: 0xff3b2d, emissiveIntensity: 1.8, roughness: 0.2 });
+const starboard = new THREE.MeshStandardMaterial({ color: 0x8dffcf, emissive: 0x35e8a0, emissiveIntensity: 1.8, roughness: 0.2 });
+const disc = new THREE.CircleGeometry(4.15, 36);
 
 function model(color: number) {
   const group = new THREE.Group();
   const frame = new THREE.Group();
   group.add(frame);
-  const paint = new THREE.MeshLambertMaterial({ color });
+  const paint = new THREE.MeshPhysicalMaterial({
+    color,
+    roughness: 0.2,
+    metalness: 0.32,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 1.4,
+  });
   const part = (parent: THREE.Group, geometry: THREE.BufferGeometry, material: THREE.Material,
     x: number, y: number, z: number, w: number, h: number, d: number) => {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(x, y, z);
     mesh.scale.set(w, h, d);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     parent.add(mesh);
     return mesh;
   };
@@ -81,8 +98,14 @@ export class Helicopter {
   private readonly world: RAPIER.World;
   private readonly pad: Pad;
   private readonly model: ReturnType<typeof model>;
-  private readonly shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 12),
-    new THREE.MeshBasicMaterial({ color: 0x192932, transparent: true, opacity: .25, depthWrite: false }));
+  private readonly shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4),
+    new THREE.MeshBasicMaterial({
+      color: 0x0c141a,
+      map: contactShadowTexture() ?? null,
+      transparent: true,
+      opacity: .42,
+      depthWrite: false,
+    }));
   private readonly heading = new THREE.Vector3();
   private rotorSpeed = 0;
   private pitch = 0;

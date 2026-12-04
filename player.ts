@@ -1,20 +1,24 @@
 import * as THREE from 'three';
 import { CAPSULE_BASE, Physics, STEP } from './physics';
+import { contactShadowTexture } from './textures.ts';
 
 const unit = new THREE.BoxGeometry();
-const round = new THREE.CapsuleGeometry(.5, .5, 2, 6);
-const cloth = new THREE.MeshLambertMaterial({ color: 0xe18953 });
-const seam = new THREE.MeshLambertMaterial({ color: 0xf4b480 });
-const trousers = new THREE.MeshLambertMaterial({ color: 0x3b5666 });
-const dark = new THREE.MeshLambertMaterial({ color: 0x24313b });
-const skin = new THREE.MeshLambertMaterial({ color: 0xab6c51 });
-const hair = new THREE.MeshLambertMaterial({ color: 0x382b2b });
-const wardrobe = new Map<number, THREE.MeshLambertMaterial>();
+const round = new THREE.CapsuleGeometry(.5, .5, 4, 14);
+const cloth = new THREE.MeshStandardMaterial({ color: 0xd97d48, roughness: 0.84, metalness: 0.02 });
+const seam = new THREE.MeshStandardMaterial({ color: 0xeee0cc, roughness: 0.78, metalness: 0.02 });
+const trousers = new THREE.MeshStandardMaterial({ color: 0x314a5c, roughness: 0.88, metalness: 0.02 });
+const dark = new THREE.MeshStandardMaterial({ color: 0x1e2830, roughness: 0.55, metalness: 0.12 });
+const shades = new THREE.MeshPhysicalMaterial({ color: 0x0e1318, roughness: 0.08, metalness: 0.25, clearcoat: 1.0, envMapIntensity: 1.5 });
+const skin = new THREE.MeshStandardMaterial({ color: 0xb07357, roughness: 0.68, metalness: 0.0 });
+const hair = new THREE.MeshStandardMaterial({ color: 0x2c2220, roughness: 0.9, metalness: 0.02 });
+const wardrobe = new Map<number, THREE.MeshStandardMaterial>();
 
 function piece(parent: THREE.Group, geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.position.set(x, y, z);
   mesh.scale.set(w, h, d);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
   parent.add(mesh);
   return mesh;
 }
@@ -39,28 +43,33 @@ export class Avatar {
     this.yaw = yaw;
     let top = cloth;
     if (color !== undefined) {
-      if (!wardrobe.has(color)) wardrobe.set(color, new THREE.MeshLambertMaterial({ color }));
+      if (!wardrobe.has(color)) wardrobe.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.84, metalness: 0.02 }));
       top = wardrobe.get(color)!;
     }
     this.group.add(this.rig);
-    piece(this.rig, unit, trousers, 0, .88, 0, .38, .2, .26);
-    piece(this.rig, round, top, 0, 1.19, 0, .53, .46, .28);
-    piece(this.rig, unit, seam, 0, 1.25, .143, .31, .045, .027);
-    piece(this.rig, unit, dark, 0, 1.2, -.147, .032, .31, .025);
-    piece(this.rig, round, skin, 0, 1.45, 0, .125, .13, .125);
-    piece(this.rig, round, skin, 0, 1.61, -.004, .26, .21, .255);
-    piece(this.rig, round, hair, 0, 1.7, .027, .27, .12, .24);
+    // Hips / belt
+    piece(this.rig, round, trousers, 0, .88, 0, .37, .2, .25);
+    piece(this.rig, unit, dark, 0, .96, 0, .37, .04, .25);
+    // Torso & shirt collar / back seam
+    piece(this.rig, round, top, 0, 1.19, 0, .5, .46, .27);
+    piece(this.rig, unit, seam, 0, 1.26, .135, .28, .035, .02);
+    piece(this.rig, unit, dark, 0, 1.2, -.138, .028, .3, .02);
+    // Neck, head & hair
+    piece(this.rig, round, skin, 0, 1.45, 0, .12, .13, .12);
+    piece(this.rig, round, skin, 0, 1.61, -.004, .245, .21, .24);
+    piece(this.rig, round, hair, 0, 1.7, .025, .255, .12, .23);
     for (const side of [-1, 1]) {
-      piece(this.rig, unit, dark, side * .055, 1.62, -.124, .07, .042, .03);
-      const arm = pivot(this.rig, side * .255, 1.38, 0);
-      arm.rotation.z = side * .14;
-      piece(arm, round, top, 0, -.15, 0, .14, .255, .15);
-      piece(arm, round, skin, 0, -.36, 0, .108, .148, .11);
+      // Glossy coastal sunglasses
+      piece(this.rig, unit, shades, side * .054, 1.62, -.118, .068, .038, .026);
+      const arm = pivot(this.rig, side * .245, 1.38, 0);
+      arm.rotation.z = side * .12;
+      piece(arm, round, top, 0, -.15, 0, .132, .255, .14);
+      piece(arm, round, skin, 0, -.36, 0, .1, .15, .105);
       this.arms.push(arm);
-      const leg = pivot(this.rig, side * .104, .82, 0);
-      piece(leg, round, trousers, 0, -.34, 0, .184, .505, .205);
-      piece(leg, unit, dark, 0, -.755, -.051, .17, .115, .32);
-      piece(leg, unit, seam, 0, -.797, -.051, .175, .031, .326);
+      const leg = pivot(this.rig, side * .102, .82, 0);
+      piece(leg, round, trousers, 0, -.34, 0, .175, .505, .195);
+      piece(leg, unit, dark, 0, -.755, -.048, .16, .11, .31);
+      piece(leg, unit, seam, 0, -.797, -.048, .165, .03, .318);
       this.legs.push(leg);
     }
   }
@@ -88,8 +97,14 @@ export class Player {
   private readonly avatar = new Avatar(this.yaw);
   private readonly cameraAim = new THREE.Vector3();
   private readonly cameraRay = new THREE.Vector3();
-  private readonly shadow = new THREE.Mesh(new THREE.CircleGeometry(.63, 14),
-    new THREE.MeshBasicMaterial({ color: 0x172a37, transparent: true, opacity: .25, depthWrite: false }));
+  private readonly shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4),
+    new THREE.MeshBasicMaterial({
+      color: 0x0c141a,
+      map: contactShadowTexture() ?? null,
+      transparent: true,
+      opacity: .42,
+      depthWrite: false,
+    }));
   private readonly physics: Physics;
   private facing = this.yaw;
   private accumulator = 0;
