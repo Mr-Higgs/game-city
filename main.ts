@@ -480,8 +480,6 @@ async function start() {
       player.update(delta, activeVehicle || heat.respawn ? 0 : right, activeVehicle || heat.respawn ? 0 : forward, held('run'), stepVehicles);
       for (const car of cars) car.sync();
       for (const helicopter of helicopters) helicopter.sync(delta, helicopter === activeVehicle);
-      streetLife.draw(delta);
-      police.draw(delta);
       if (activeVehicle) vehicleCamera(activeVehicle).update(camera, activeVehicle, physics, delta, {
         turn, dragging: pointer !== -1, behind: !(activeVehicle instanceof Helicopter) && held('lookBehind'),
       });
@@ -497,6 +495,8 @@ async function start() {
           }
         }
       }
+      streetLife.draw(delta, camera.position);
+      police.draw(delta, camera.position, playerFocus());
       updateHeat(delta);
       if (heat.respawn) keys.clear();
     }

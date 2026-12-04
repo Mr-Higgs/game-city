@@ -1,10 +1,10 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { airportContains, airportCutsRoad } from './aviation-sites';
+import { Avatar } from './avatar';
 import { CITY_EDGE, TILE } from './districts';
 import { clearTurn, LaneDriver, LaneGraph, STOP_LINE, laneHeadway, lanePoint, sidewalkCrashDirection, sidewalkDirection, type Lane, type Point } from './lanes';
 import { pedestrianContact } from './pedestrian-impact';
-import { Avatar } from './player';
 import { addCarColliders, carModel, carTypes, type CarType, type Vehicle } from './vehicle';
 
 type Auto = { agent: LaneDriver; body: RAPIER.RigidBody; model: ReturnType<typeof carModel>; seed: number };
@@ -15,7 +15,6 @@ type Walker = {
 const knockdownTime = 3;
 const models: CarType[] = ['compact', 'wagon', 'coupe'];
 const carColors = [0xe6ad83, 0x688f93, 0xe5d9b2, 0x8c80a0, 0x8da994, 0x8197a8];
-const clothes = [0x5b9c91, 0xe9bf69, 0x9a7691, 0x557eab, 0xe8a596, 0x83a980];
 const separation = (a: Point, b: Point) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
 
 export class StreetLife {
@@ -60,11 +59,13 @@ export class StreetLife {
 
   private spawnPedestrian(x: number, z: number, axis: 'x' | 'z', low: number, high: number) {
     const i = this.next++;
-    const avatar = new Avatar(0, clothes[i % clothes.length]);
-    avatar.group.scale.setScalar(.83 + i % 5 * .036);
+    const avatar = new Avatar(0, 'pedestrian', i);
+    const height = .9 + i % 5 * .026;
+    const sidewalk = x > 420 ? .079 : .095;
+    avatar.group.scale.set(height * (.95 + i % 3 * .045), height, height);
     this.scene.add(avatar.group);
     this.walkers.push({
-      avatar, position: new THREE.Vector3(x, .13, z), axis, low, high,
+      avatar, position: new THREE.Vector3(x, sidewalk, z), axis, low, high,
       direction: i % 2 ? -1 : 1, pace: 1.12 + i % 4 * .16, fleeing: 0, down: 0, fallYaw: 0,
     });
   }
@@ -77,6 +78,7 @@ export class StreetLife {
       if (separation(this.walkers[i].position, focus) < 105 ** 2) continue;
       const [walker] = this.walkers.splice(i, 1);
       this.scene.remove(walker.avatar.group);
+      walker.avatar.dispose();
     }
 
     const fresh = !this.autos.length;
@@ -200,7 +202,7 @@ export class StreetLife {
     }
   }
 
-  draw(dt: number) {
+  draw(dt: number, eye: THREE.Vector3) {
     for (const { model, agent } of this.autos) {
       const { x, z } = agent.position;
       model.group.position.set(x, .57, z);
@@ -210,7 +212,8 @@ export class StreetLife {
     }
     for (const { avatar, position, axis, direction, pace, fleeing, low, high, down, fallYaw } of this.walkers) {
       const yaw = axis === 'x' ? -direction * Math.PI / 2 : direction > 0 ? Math.PI : 0;
-      avatar.pose(position, yaw, down > 0 || position[axis] === low || position[axis] === high ? 0 : fleeing > 0 ? 5.2 : pace * 1.8, true, dt);
+      avatar.setDetailDistance(position.distanceToSquared(eye));
+      avatar.pose(position, yaw, down > 0 || position[axis] === low || position[axis] === high ? 0 : fleeing > 0 ? 5.2 : pace, true, dt);
       const lean = Math.PI / 2 * THREE.MathUtils.smoothstep(Math.min((knockdownTime - down) / .22, down / .38), 0, 1);
       const tilt = Math.sin(lean / 2);
       avatar.group.quaternion.set(Math.cos(fallYaw) * tilt, 0, -Math.sin(fallYaw) * tilt, Math.cos(lean / 2));
