@@ -231,8 +231,8 @@ function streetlight(s: Stamps, x: number, z: number, side: number) {
   s.solids.push({ x, y: 2.9, z, w: 0.17, h: 5.8, d: 0.17 });
   s.box(0x465256, x + side * 0.63, 5.62, z, 1.4, 0.13, 0.15, true, 'metal');
   s.box(0xffe0a8, x + side * 1.24, 5.52, z, 0.52, 0.1, 0.32, true, 'glow');
-  // Warm ground light pool visible at dusk/night
-  s.add('pool', 0xffcf88, x + side * 1.5, 0.04, z, 9.5, 1, 9.5, true, 0, 0, 'pool');
+  // Warm ground light pool visible at dusk/night (above road and promenade pavement)
+  s.add('pool', 0xffcf88, x + side * 1.5, 0.12, z, 9.5, 1, 9.5, true, 0, 0, 'pool');
 }
 
 function stopSign(s: Stamps, x: number, z: number, facing: number) {
