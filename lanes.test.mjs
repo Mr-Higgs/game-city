@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { clearTurn, LaneDriver, LaneGraph, STOP_LINE, laneHeadway, lanePoint, sidewalkDirection } from './lanes.ts';
+import { clearTurn, LaneDriver, LaneGraph, STOP_LINE, laneHeadway, lanePoint, sidewalkCrashDirection, sidewalkDirection } from './lanes.ts';
 
 test('opposing traffic occupies separate lanes connected by intersections', () => {
   const graph = new LaneGraph(512, 64, 390);
@@ -44,6 +44,13 @@ test('a pedestrian flees along the sidewalk away from a fast approach, not a par
   assert.equal(sidewalkDirection(point, 'z', 1, [{ x: 422, z: -120, speed: 8 }]), -1);
   assert.equal(sidewalkDirection(point, 'z', -1, [{ x: 422, z: -125, speed: 8 }]), 1);
   assert.equal(sidewalkDirection(point, 'z', 1, [{ x: 408, z: -120, speed: 8 }]), 0);
+});
+
+test('a nearby collision startles a walker even when the car has stopped', () => {
+  const point = { x: 426, z: -122 };
+  assert.equal(sidewalkCrashDirection(point, 'z', 1, { x: 416, z: -120 }), -1);
+  assert.equal(sidewalkCrashDirection(point, 'z', -1, { x: 426, z: -124 }), 1);
+  assert.equal(sidewalkCrashDirection(point, 'z', 1, { x: 413, z: -120 }), 0);
 });
 
 test('an approaching traffic car brakes for an on-foot player or a parked car ahead', () => {

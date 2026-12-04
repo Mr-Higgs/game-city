@@ -1,4 +1,11 @@
 const arrestTime = 2.7;
+export const recklessSpeed = 17;
+
+export function patrolPursuitSpeed(stars: number, driving: boolean) {
+  if (stars < 4 && driving) return recklessSpeed - (3.5 - stars);
+  if (stars <= 2 && !driving) return 6.5;
+  return 19 + stars * 1.55;
+}
 
 export class Heat {
   points = 0;

@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { CITY_EDGE, TILE } from './districts';
-import { clearTurn, LaneDriver, LaneGraph, STOP_LINE, laneHeadway, lanePoint, sidewalkDirection, type Lane, type Point } from './lanes';
+import { clearTurn, LaneDriver, LaneGraph, STOP_LINE, laneHeadway, lanePoint, sidewalkCrashDirection, sidewalkDirection, type Lane, type Point } from './lanes';
 import { Avatar } from './player';
 import { addCarColliders, carModel, type CarType, type Vehicle } from './vehicle';
 
@@ -110,14 +110,23 @@ export class StreetLife {
     }
   }
 
-  step(dt: number, focus: Point, cars: readonly Vehicle[]) {
+  reportCrash(impact: Point) {
+    for (const walker of this.walkers) {
+      const flee = sidewalkCrashDirection(walker.position, walker.axis, walker.direction, impact);
+      if (!flee) continue;
+      walker.direction = flee;
+      walker.fleeing = 1.4;
+    }
+  }
+
+  step(dt: number, focus: Point, cars: readonly Vehicle[], patrols: readonly { readonly position: Point; readonly speed: number }[]) {
     this.scan -= dt;
     if (this.scan <= 0) {
       this.scan = .8;
       this.populate(focus, cars);
     }
     const onFoot = cars.every(car => car.position !== focus);
-    const actorObstacles = cars.map(car => car.position);
+    const actorObstacles = [...cars, ...patrols].map(car => car.position);
     const playerObstacles: Point[] = onFoot ? [...actorObstacles, focus] : actorObstacles;
     for (const auto of this.autos) {
       const { lane, position } = auto.agent;
@@ -126,7 +135,7 @@ export class StreetLife {
         if (other === auto || other.agent.lane !== lane || other.agent.progress <= auto.agent.progress) continue;
         headway = Math.min(headway, other.agent.progress - auto.agent.progress);
       }
-      for (const car of cars) headway = Math.min(headway, laneHeadway(lane, position, car.position, 1.8));
+      for (const obstacle of actorObstacles) headway = Math.min(headway, laneHeadway(lane, position, obstacle, 1.8));
       if (onFoot) headway = Math.min(headway, laneHeadway(lane, position, focus, 1.5));
       auto.agent.step(dt, headway, this.reserved, auto.seed + lane.from.id * 11 + lane.to.id, (next, across) => {
         const exitTraffic = this.autos.filter(other => other !== auto && other.agent.lane === next).map(other => other.agent.position);
@@ -138,6 +147,7 @@ export class StreetLife {
     }
     const threats = [
       ...cars.map(({ position, speed }) => ({ x: position.x, z: position.z, speed })),
+      ...patrols.map(({ position, speed }) => ({ x: position.x, z: position.z, speed })),
       ...this.autos.map(({ agent }) => ({ ...agent.position, speed: agent.speed })),
     ];
     for (const walker of this.walkers) {

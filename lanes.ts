@@ -135,7 +135,15 @@ export function sidewalkDirection(point: Point, axis: 'x' | 'z', direction: numb
     const distance = (point.x - threat.x) ** 2 + (point.z - threat.z) ** 2;
     if (distance >= closest) continue;
     closest = distance;
-    flee = Math.sign(point[axis] - threat[axis]) || direction;
+    flee = awayAlongSidewalk(point, axis, direction, threat);
   }
   return flee;
+}
+
+function awayAlongSidewalk(point: Point, axis: 'x' | 'z', direction: number, threat: Point) {
+  return Math.sign(point[axis] - threat[axis]) || direction;
+}
+
+export function sidewalkCrashDirection(point: Point, axis: 'x' | 'z', direction: number, impact: Point) {
+  return Math.hypot(point.x - impact.x, point.z - impact.z) < 12 ? awayAlongSidewalk(point, axis, direction, impact) : 0;
 }

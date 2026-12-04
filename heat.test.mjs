@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { Heat } from './heat.ts';
+import { Heat, patrolPursuitSpeed, recklessSpeed } from './heat.ts';
 
 test('vehicle collisions and reckless driving raise heat to at most five stars', () => {
   const heat = new Heat();
@@ -85,4 +85,13 @@ test('two-star heat decays through one star only after staying out of patrol sig
   assert.equal(heat.stars, 0);
   assert.equal(heat.status, 'Clear');
   assert.equal(heat.respawn, 0);
+});
+
+test('low-heat drivers can outrun patrols below reckless speed without weakening heavy pursuits', () => {
+  const speeds = [1, 2, 3].map(stars => patrolPursuitSpeed(stars, true));
+  assert.deepEqual(speeds, [14.5, 15.5, 16.5]);
+  assert.ok(speeds.every(speed => speed < recklessSpeed));
+  assert.ok(patrolPursuitSpeed(4, true) > recklessSpeed);
+  assert.ok(patrolPursuitSpeed(5, true) > patrolPursuitSpeed(4, true));
+  assert.equal(patrolPursuitSpeed(2, false), 6.5);
 });
