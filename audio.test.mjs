@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { dopplerPitch, engineRpm } from './audio.ts';
+import { dopplerPitch, engineRpm, GameAudio } from './audio.ts';
 
 test('pass-by pitch rises on approach and drops on recession', () => {
   assert.ok(dopplerPitch(15) > 1);
@@ -11,4 +11,37 @@ test('pass-by pitch rises on approach and drops on recession', () => {
 test('synthetic RPM responds to engine load and falls at an upshift', () => {
   assert.ok(engineRpm(5, 1) > engineRpm(5, 0));
   assert.ok(engineRpm(8.9, 1) > engineRpm(9.1, 1));
+});
+
+function audioFixture() {
+  const param = () => ({ value: 0, setTargetAtTime(value) { this.value = value; } });
+  const tone = () => ({ sound: { frequency: param() }, level: param() });
+  const noise = () => ({ filter: { frequency: param() }, level: param() });
+  const audio = new GameAudio();
+  Object.assign(audio, {
+    context: { currentTime: 0 }, engine: [tone(), tone(), tone()], pass: tone(), pan: { pan: param() }, tire: noise(),
+    surf: noise(), traffic: noise(), rain: noise(), insects: tone(),
+  });
+  return audio;
+}
+
+test('city ambience and sound effects are independently enabled', () => {
+  const audio = audioFixture();
+  const ambience = { coast: 1, urban: 1, night: 1, rain: 1, seconds: 0 };
+  let resumed = false;
+  audio.context.state = 'suspended';
+  audio.context.resume = async () => { resumed = true; };
+  audio.enabled = false;
+  audio.unlock();
+  assert.equal(resumed, true);
+  audio.update(true, 10, 1, 1, ambience);
+  assert.equal(audio.engine[0].level.value, 0);
+  assert.ok(audio.surf.level.value > 0);
+  assert.ok(audio.rain.level.value > 0);
+  audio.enabled = true;
+  audio.ambienceEnabled = false;
+  audio.update(true, 10, 1, 1, ambience);
+  assert.ok(audio.engine[0].level.value > 0);
+  assert.equal(audio.surf.level.value, 0);
+  assert.equal(audio.rain.level.value, 0);
 });

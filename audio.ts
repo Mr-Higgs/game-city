@@ -59,7 +59,7 @@ export class GameAudio {
   }
 
   unlock() {
-    if (!this.enabled) return;
+    if (!this.enabled && !this.ambienceEnabled) return;
     if (!this.context) {
       const ctx = this.context = new AudioContext();
       this.noise = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
@@ -106,7 +106,7 @@ export class GameAudio {
     set(this.pan.pan, clamp(this.stereo * .5 + .5) * 2 - 1);
     set(this.pass.level, ambience && this.enabled ? .095 / (1 + (this.closest / 9) ** 2) : 0);
     this.closest = Infinity;
-    const outside = this.enabled && this.ambienceEnabled ? ambience : undefined;
+    const outside = this.ambienceEnabled ? ambience : undefined;
     const seconds = outside?.seconds ?? 0;
     set(this.surf.level, (outside?.coast ?? 0) * (.075 + Math.sin(seconds * 1.35) * .040), .2);
     set(this.traffic.level, (outside?.urban ?? 0) * .049, .25);

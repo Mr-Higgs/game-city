@@ -290,6 +290,7 @@ async function start() {
   ambience.addEventListener('change', () => {
     audio.ambienceEnabled = settings.ambience = ambience.checked;
     settings.save();
+    audio.unlock();
   });
   const weatherEffects = menu.querySelector<HTMLInputElement>('.weather-effects')!;
   weatherEffects.checked = settings.weatherEffects;
@@ -588,7 +589,7 @@ async function start() {
     if (!survey) book.step(delta, helicopter ? null : focus, activeVehicle instanceof Vehicle, heat.stars, !!heat.respawn);
     if (phase !== book.phase && (book.phase === 'passed' || book.phase === 'failed')) audio.cue(book.phase);
     const localDistrict = districtAt(focus.x, focus.z);
-    if (!survey && settings.audio && !paused) {
+    if (!survey && !paused && (settings.audio || settings.ambience)) {
       const car = activeVehicle instanceof Vehicle ? activeVehicle : null;
       const velocity = car?.body.linvel();
       const vx = velocity?.x ?? 0, vz = velocity?.z ?? 0;
