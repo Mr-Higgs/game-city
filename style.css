@@ -209,7 +209,7 @@ kbd {
   .clock { padding: 5px 10px; }
   .heat { top: 39px; }
   .stars { font-size: 18px; }
-  .job { top: 76px; padding: 8px 10px; }
+  .job { top: 88px; padding: 8px 10px; }
   .job-name { font-size: 20px; }
   .lower-hud { bottom: 10px; gap: 6px; }
   .minimap { width: 80px; }
