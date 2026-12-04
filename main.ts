@@ -50,8 +50,9 @@ app.innerHTML = `
       <span><kbd data-keys="forward left back right"></kbd> <span class="move-label">Move</span></span>
       <span class="on-foot"><kbd data-keys="run"></kbd> Run</span>
       <span class="on-foot"><kbd data-keys="jump"></kbd> Jump</span>
-      <span class="on-foot"><kbd data-keys="lookLeft lookRight"></kbd> Look / Drag</span>
+      <span><kbd data-keys="lookLeft lookRight"></kbd> Look / Drag</span>
       <span class="in-car" hidden><kbd data-keys="jump"></kbd> Handbrake</span>
+      <span class="in-car" hidden><kbd data-keys="lookBehind"></kbd> Look back</span>
       <span class="vehicle-key"><kbd data-keys="vehicle"></kbd> Vehicle</span>
       <span><kbd data-keys="jobs"></kbd> Jobs</span>
       <span class="job-key" hidden><kbd data-keys="accept"></kbd> Accept</span>
@@ -262,7 +263,7 @@ async function start() {
   });
   jobsBoard.querySelector('.close-jobs')!.addEventListener('click', () => setJobs(false));
   canvas.addEventListener('pointerdown', event => {
-    if (survey || activeCar || !menu.hidden || !jobsBoard.hidden || event.button !== 0 || pointer !== -1) return;
+    if (survey || !menu.hidden || !jobsBoard.hidden || event.button !== 0 || pointer !== -1) return;
     pointer = event.pointerId;
     pointerX = event.clientX;
     pointerY = event.clientY;
@@ -270,7 +271,12 @@ async function start() {
   });
   canvas.addEventListener('pointermove', event => {
     if (event.pointerId !== pointer) return;
-    if (!survey && !activeCar && menu.hidden && jobsBoard.hidden) player.look((event.clientX - pointerX) * .005, (event.clientY - pointerY) * .005);
+    if (!survey && menu.hidden && jobsBoard.hidden) {
+      const dx = (event.clientX - pointerX) * .005;
+      const dy = (event.clientY - pointerY) * .005;
+      if (activeCar) chase.look(dx, dy);
+      else player.look(dx, dy);
+    }
     pointerX = event.clientX;
     pointerY = event.clientY;
   });
@@ -417,12 +423,13 @@ async function start() {
       drive.steer = heat.respawn ? 0 : right;
       drive.throttle = heat.respawn ? 0 : forward;
       drive.handbrake = !!heat.respawn || held('jump');
-      if (!activeCar) player.look((Number(held('lookRight')) - Number(held('lookLeft'))) * delta * 1.9, 0);
+      const turn = Number(held('lookRight')) - Number(held('lookLeft'));
+      if (!activeCar) player.look(turn * delta * 1.9, 0);
       player.update(delta, activeCar || heat.respawn ? 0 : right, activeCar || heat.respawn ? 0 : forward, held('run'), stepCars);
       for (const car of cars) car.sync();
       streetLife.draw(delta);
       police.draw(delta);
-      if (activeCar) chase.update(camera, activeCar, physics, delta);
+      if (activeCar) chase.update(camera, activeCar, physics, delta, { turn, dragging: pointer !== -1, behind: held('lookBehind') });
       else {
         player.camera(camera);
         nearby = null;
@@ -455,7 +462,7 @@ async function start() {
     wayfinding.update(book, focus, mapForward, (now - started) / 1000, objective, survey ? [] : police.positions);
     city.update(focus.x, focus.z, (now - started) / 1000, sun);
     const carLabel = activeCar
-      ? `${activeCar.label}  /  ${activeCar.speed < 4 ? vehicleBinding + ' Exit' : 'Slow to exit'}`
+      ? `${activeCar.label}  /  ${activeCar.speed >= 4 ? 'Slow to exit' : activeCar.exit(physics) ? vehicleBinding + ' Exit' : 'Exit blocked'}`
       : nearby ? `${vehicleBinding} Enter  /  ${nearby.label}` : '';
     speedometer.hidden = survey || !activeCar;
     const kmh = String(Math.round((activeCar?.speed ?? 0) * 3.6));

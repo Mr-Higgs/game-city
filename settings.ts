@@ -3,6 +3,7 @@ export const actions = {
   left: ['Left / steer left', 'KeyA'], right: ['Right / steer right', 'KeyD'],
   run: ['Run', 'ShiftLeft'], jump: ['Jump / handbrake', 'Space'],
   lookLeft: ['Look left', 'KeyQ'], lookRight: ['Look right', 'KeyE'],
+  lookBehind: ['Look back in car', 'KeyC'],
   vehicle: ['Enter / exit car', 'KeyF'], jobs: ['Jobs board', 'KeyM'],
   accept: ['Accept job', 'KeyJ'], survey: ['Survey view', 'KeyV'],
   time: ['Advance time', 'KeyT'],

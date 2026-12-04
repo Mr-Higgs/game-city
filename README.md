@@ -23,6 +23,7 @@ Choose **Play** to start. Settings are available from the title screen or pause 
 | **M** | Open the jobs board |
 | **J** | Accept the selected job at its world marker |
 | **Mouse drag** or **Q / E** | Orbit the camera |
+| **C** | Hold to look behind while driving |
 | **V** | Toggle the aerial city survey |
 | **T** | Advance the local clock by four hours |
 | **Esc** | Pause, resume, or go back from a menu |
