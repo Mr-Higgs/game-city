@@ -5,11 +5,14 @@ import { helicopterModel } from './helicopter-model.ts';
 import type { Physics } from './physics';
 import { contactShadowTexture } from './textures.ts';
 
-export type FlightInput = { yaw: number; pitch: number; collective: number };
+export type FlightInput = { bank: number; pitch: number; collective: number };
 type Pad = { x: number; z: number; yaw: number; color: number };
 
 const skidHeight = .68;
 const ceiling = 148;
+const maxBank = THREE.MathUtils.degToRad(33);
+const maxPitch = THREE.MathUtils.degToRad(18);
+const landingTilt = THREE.MathUtils.degToRad(8);
 const down = { x: 0, y: -1, z: 0 };
 
 export class Helicopter {
@@ -61,6 +64,9 @@ export class Helicopter {
   }
 
   get altitude() { return Math.max(0, this.position.y - skidHeight); }
+  get bank() { return this.roll; }
+  get pitchAngle() { return this.pitch; }
+  private get levelForLanding() { return Math.hypot(this.pitch, this.roll) <= landingTilt; }
 
   private ground(at: RAPIER.Vector, range: number) {
     const hit = this.world.castRayAndGetNormal(new RAPIER.Ray(at, down), range, true,
@@ -70,7 +76,8 @@ export class Helicopter {
 
   get landed() {
     const v = this.body.linvel();
-    return Math.hypot(v.x, v.y, v.z) < 1.55 && this.ground(this.body.translation(), skidHeight + .13) !== null;
+    return this.levelForLanding && Math.hypot(v.x, v.y, v.z) < 1.55
+      && this.ground(this.body.translation(), skidHeight + .13) !== null;
   }
 
   step(input: FlightInput | null, dt: number) {
@@ -85,24 +92,34 @@ export class Helicopter {
     const p = this.body.translation();
     const grounded = this.ground(p, skidHeight + .12) !== null;
     const flying = !grounded || input.collective > 0;
-    if (input.yaw && flying) {
-      this.yaw -= input.yaw * 1.45 * dt;
-      this.setHeading();
-    }
-    this.pitch = THREE.MathUtils.damp(this.pitch, flying ? input.pitch * .21 : 0, 5, dt);
-    this.roll = THREE.MathUtils.damp(this.roll, flying ? -input.yaw * .20 : 0, 5, dt);
+    const onApproach = input.collective < 0 && this.ground(p, skidHeight + 1.3) !== null;
+    const maneuvering = flying && !onApproach;
+    const bankInput = maneuvering ? THREE.MathUtils.clamp(input.bank, -1, 1) : 0;
+    const pitchInput = maneuvering ? THREE.MathUtils.clamp(input.pitch, -1, 1) : 0;
     const forward = this.forward();
-    const stride = flying ? input.pitch * (input.pitch > 0 ? 39 : 18) : 0;
+    const forwardSpeed = Math.max(0, v.x * forward.x + v.z * forward.z);
+    const cruise = THREE.MathUtils.smoothstep(forwardSpeed, 1.5, 25);
+    this.pitch = THREE.MathUtils.damp(this.pitch, pitchInput * maxPitch, 5, dt);
+    this.roll = THREE.MathUtils.damp(this.roll, bankInput * THREE.MathUtils.lerp(.14, maxBank, cruise), 5, dt);
+    const turn = bankInput * .95 + (maneuvering ? this.roll / maxBank * cruise * 1.55 : 0);
+    if (turn) {
+      this.yaw -= turn * dt;
+      this.setHeading();
+      this.forward();
+    }
+    const stride = pitchInput * (pitchInput > 0 ? 39 : 18);
+    const slip = maneuvering ? Math.sin(this.roll) * cruise * 8 : 0;
     const lift = input.collective > 0 ? 13 : grounded ? 0 : 7.5;
-    const aimY = input.collective > 0 ? Math.max(0, Math.min(lift, (ceiling - p.y) * 2)) : input.collective * lift;
+    const aimY = input.collective > 0 ? Math.max(0, Math.min(lift, (ceiling - p.y) * 2))
+      : onApproach && !this.levelForLanding ? 0 : input.collective * lift;
     const velocity = (pos: number, speed: number, target: number, min: number, max: number) => {
       const bounded = THREE.MathUtils.clamp(target, Math.min(0, (min - pos) * 2), Math.max(0, (max - pos) * 2));
       return THREE.MathUtils.damp(speed, bounded, flying ? 2.55 : 7, dt);
     };
     this.body.setLinvel({
-      x: velocity(p.x, v.x, forward.x * stride, 8 - CITY_EDGE, COAST - 5),
+      x: velocity(p.x, v.x, forward.x * stride - forward.z * slip, 8 - CITY_EDGE, COAST - 5),
       y: THREE.MathUtils.damp(v.y, aimY, 5.2, dt),
-      z: velocity(p.z, v.z, forward.z * stride, 8 - CITY_EDGE, CITY_EDGE - 8),
+      z: velocity(p.z, v.z, forward.z * stride + forward.x * slip, 8 - CITY_EDGE, CITY_EDGE - 8),
     }, true);
   }
 
