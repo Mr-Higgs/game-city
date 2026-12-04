@@ -78,14 +78,15 @@ export class GameAudio {
     if (this.context.state === 'suspended') void this.context.resume().catch(() => {});
   }
 
-  samplePassingCar(dx: number, dz: number, speed: number, yaw: number, vx: number, vz: number, rightX: number, rightZ: number) {
+  samplePassingCar(dx: number, dy: number, dz: number, speed: number, yaw: number,
+    vx: number, vy: number, vz: number, rightX: number, rightY: number, rightZ: number) {
     if (!this.context || !this.enabled) return;
-    const distance = Math.hypot(dx, dz);
+    const distance = Math.hypot(dx, dy, dz);
     if (speed < 1 || distance < .1 || distance >= Math.min(this.closest, 52)) return;
     this.closest = distance;
     this.passSpeed = speed;
-    this.radial = ((vx - Math.sin(yaw) * speed) * dx + (vz - Math.cos(yaw) * speed) * dz) / distance;
-    this.stereo = (dx * rightX + dz * rightZ) / distance;
+    this.radial = ((vx - Math.sin(yaw) * speed) * dx + vy * dy + (vz - Math.cos(yaw) * speed) * dz) / distance;
+    this.stereo = (dx * rightX + dy * rightY + dz * rightZ) / distance;
   }
 
   update(driving: boolean, speed: number, throttle: number, slip = 0, ambience?: Ambience) {

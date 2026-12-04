@@ -45,3 +45,17 @@ test('city ambience and sound effects are independently enabled', () => {
   assert.equal(audio.surf.level.value, 0);
   assert.equal(audio.rain.level.value, 0);
 });
+
+test('passing traffic fades with vertical distance and is silent above the audible range', () => {
+  const audio = audioFixture();
+  const ambience = { coast: 0, urban: 0, night: 0, rain: 0, seconds: 0 };
+  const gainAt = height => {
+    audio.samplePassingCar(10, -height, 0, 8, 0, 0, 0, 0, 1, 0, 0);
+    audio.update(false, 0, 0, 0, ambience);
+    return audio.pass.level.value;
+  };
+  const street = gainAt(0);
+  const lowFlight = gainAt(30);
+  assert.ok(street > lowFlight && lowFlight > 0);
+  assert.equal(gainAt(52), 0);
+});

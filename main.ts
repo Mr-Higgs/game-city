@@ -593,9 +593,16 @@ async function start() {
       const car = activeVehicle instanceof Vehicle ? activeVehicle : null;
       const velocity = car?.body.linvel();
       const vx = velocity?.x ?? 0, vz = velocity?.z ?? 0;
-      listenerRight.setFromMatrixColumn(camera.matrixWorld, 0);
-      streetLife.eachAudibleCar((x, z, speed, yaw) =>
-        audio.samplePassingCar(x - focus.x, z - focus.z, speed, yaw, vx, vz, listenerRight.x, listenerRight.z));
+      if (settings.audio) {
+        const listenerVelocity = car ? velocity : activeVehicle?.body.linvel();
+        camera.updateMatrixWorld();
+        listenerRight.setFromMatrixColumn(camera.matrixWorld, 0);
+        streetLife.eachAudibleCar((x, y, z, speed, yaw) => audio.samplePassingCar(
+          x - camera.position.x, y - camera.position.y, z - camera.position.z, speed, yaw,
+          listenerVelocity?.x ?? 0, listenerVelocity?.y ?? 0, listenerVelocity?.z ?? 0,
+          listenerRight.x, listenerRight.y, listenerRight.z,
+        ));
+      }
       const lateral = car ? Math.abs(vx * Math.cos(car.yaw) - vz * Math.sin(car.yaw)) : 0;
       const slip = car ? Math.min(1, Math.max(0, lateral - 1) * .27 + (drive.handbrake ? car.speed * .045 : 0)) : 0;
       const night = duskLights(hour);

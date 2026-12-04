@@ -41,8 +41,10 @@ export class StreetLife {
     this.crowdCap = crowd;
   }
 
-  eachAudibleCar(visit: (x: number, z: number, speed: number, yaw: number) => void) {
-    for (const { agent } of this.autos) visit(agent.position.x, agent.position.z, agent.speed, agent.yaw);
+  eachAudibleCar(visit: (x: number, y: number, z: number, speed: number, yaw: number) => void) {
+    for (const { agent, model } of this.autos) {
+      visit(agent.position.x, model.group.position.y, agent.position.z, agent.speed, agent.yaw);
+    }
   }
 
   private spawnCar(lane: Lane, progress: number) {
