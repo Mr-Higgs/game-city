@@ -593,6 +593,7 @@ function streetMaterial(kind: 'road' | 'pavers' | 'paint' | 'iron', period?: num
     normalScale: new THREE.Vector2(.7, .7),
   });
   if (period !== undefined) {
+    material.customProgramCacheKey = () => `street:${kind}:${period}:${wetness ? 'wet' : 'dry'}`;
     material.onBeforeCompile = shader => {
       shader.uniforms.surfacePeriod = { value: period };
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float surfacePeriod;')

@@ -55,3 +55,19 @@ test('street markings are batched above their road on each side of an interior j
     assert.ok(crossing.every(m => m[13] > roadHeight));
   }
 });
+
+test('street surfaces use distinct shader programs and only asphalt gets puddles', () => {
+  const city = new City();
+  city.update(3, 3, 0, 1);
+  const { group } = city.collisionChunks().get('0,0');
+  const surfaces = ['road', 'pavers', 'paint'];
+  const materials = surfaces.map(kind => batch(group, kind).material);
+  assert.equal(new Set(materials.map(material => material.customProgramCacheKey())).size, surfaces.length);
+  for (const material of materials) {
+    const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <uv_vertex>',
+      fragmentShader: '#include <common>\n#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>' };
+    material.onBeforeCompile(shader);
+    assert.equal('roadWetness' in shader.uniforms, material.name === 'road');
+    assert.equal(shader.fragmentShader.includes('float puddles'), material.name === 'road');
+  }
+});
