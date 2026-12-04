@@ -107,7 +107,7 @@ const sand = 0xebd3a4;
 const paint = 0xe9ddb8;
 const grass = 0x6f9162;
 
-const nonCastingSurfaces = new Set<Surface>(['asphalt', 'concrete', 'sand', 'grass', 'pool']);
+const nonCastingSurfaces = new Set<Surface>(['asphalt', 'sand', 'grass', 'pool']);
 
 function rng(x: number, z: number) {
   let n = (Math.imul(x, 374761393) ^ Math.imul(z, 668265263)) >>> 0;
