@@ -26,6 +26,44 @@ const target = (hdr = true) => new THREE.WebGLRenderTarget(1, 1, {
 });
 const strength = (level: EffectLevel, low: number, high: number) => level === 'high' ? high : level === 'low' ? low : 0;
 
+export function canRenderHdr(renderer: THREE.WebGLRenderer) {
+  if (!renderer.extensions.has('EXT_color_buffer_float') && !renderer.extensions.has('EXT_color_buffer_half_float')) return false;
+  const previous = renderer.getRenderTarget();
+  const probe = new THREE.WebGLRenderTarget(1, 1, {
+    type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType),
+  });
+  try {
+    renderer.setRenderTarget(probe);
+    const gl = renderer.getContext();
+    return gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  } finally {
+    renderer.setRenderTarget(previous);
+    probe.dispose();
+  }
+}
+
+export class DirectWebGLPipeline {
+  readonly backend = 'WebGL 2 (direct)';
+
+  constructor(
+    private readonly renderer: THREE.WebGLRenderer,
+    private readonly scene: THREE.Scene,
+    private readonly camera: THREE.Camera,
+  ) {
+    renderer.toneMapping = THREE.AgXToneMapping;
+    renderer.toneMappingExposure = 1.06;
+  }
+
+  configure(width: number, height: number, _settings: Settings) {
+    this.renderer.setSize(width, height);
+  }
+
+  render(_look: FrameLook) {
+    this.renderer.setRenderTarget(null);
+    this.renderer.render(this.scene, this.camera);
+  }
+}
+
 export class WebGLPipeline {
   readonly backend = 'WebGL 2';
   private readonly size = new THREE.Vector2();

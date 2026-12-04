@@ -12,7 +12,7 @@ import { MissionBook, missions } from './missions';
 import { Physics } from './physics';
 import { Player } from './player';
 import { Police } from './police';
-import { WebGLPipeline } from './render-pipeline';
+import { canRenderHdr, DirectWebGLPipeline, WebGLPipeline } from './render-pipeline';
 import { ArtTextureBudget } from './render-texture-budget';
 import { actions, actionNames, effectNames, graphicsEffects, keyLabel, qualityLevels, Settings, type Action, type EffectLevel, type GraphicsEffect } from './settings';
 import { StreetLife } from './street-life';
@@ -91,7 +91,7 @@ app.innerHTML = `
         <details class="graphics-effects">
           <summary>Individual effects</summary>
           ${effectNames.map(effect => `<label>${graphicsEffects[effect]} <select data-effect="${effect}"><option value="off">Off</option><option value="low">Low</option><option value="high">High</option></select></label>`).join('')}
-          <p class="settings-note">Screen-space reflections are available on Ultra.</p>
+          <p class="settings-note effects-note">Screen-space reflections are available on Ultra.</p>
         </details>
         <label>Sound effects <input class="sound" type="checkbox" aria-describedby="sound-note"></label>
         <p class="settings-note" id="sound-note">Plays engine sounds and job cues. Free roaming on foot is quiet.</p>
@@ -118,8 +118,9 @@ async function start() {
   const camera = new THREE.PerspectiveCamera(54, 1, .2, 1300);
   const city = new City();
   scene.add(city.group);
-  const lighting = new Lighting(scene, camera, renderer);
-  const graphics = new WebGLPipeline(renderer, scene, camera);
+  const hdr = canRenderHdr(renderer);
+  const lighting = new Lighting(scene, camera, hdr ? renderer : undefined);
+  const graphics = hdr ? new WebGLPipeline(renderer, scene, camera) : new DirectWebGLPipeline(renderer, scene, camera);
   const artTextures = new ArtTextureBudget();
   const meter = new GraphicsMeter(app.querySelector<HTMLOutputElement>('.graphics-meter')!, renderer, scene, graphics.backend);
   const coastWall = COAST + 5;
@@ -254,9 +255,10 @@ async function start() {
   quality.value = settings.quality;
   const refreshEffects = () => effects.forEach(select => {
     const effect = select.dataset.effect as GraphicsEffect;
-    select.value = settings.effect(effect);
-    select.disabled = effect === 'reflections' && settings.quality !== 'ultra';
+    select.value = hdr ? settings.effect(effect) : 'off';
+    select.disabled = !hdr || (effect === 'reflections' && settings.quality !== 'ultra');
   });
+  if (!hdr) menu.querySelector('.effects-note')!.textContent = 'Post-processing needs HDR framebuffer support. Using direct rendering.';
   refreshEffects();
   effects.forEach(select => select.addEventListener('change', () => {
     settings.effects[select.dataset.effect as GraphicsEffect] = select.value as EffectLevel;
