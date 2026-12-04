@@ -13,7 +13,7 @@ import { Physics } from './physics';
 import { Player } from './player';
 import { Police } from './police';
 import { canRenderHdr, DirectWebGLPipeline, WebGLPipeline } from './render-pipeline';
-import { rendererChoice } from './renderer-choice';
+import { canRenderHalfFloat, rendererChoice } from './renderer-choice';
 import { ArtTextureBudget } from './render-texture-budget';
 import { actions, actionNames, effectNames, graphicsEffects, keyLabel, qualityLevels, Settings, type Action, type EffectLevel, type GraphicsEffect } from './settings';
 import { StreetLife } from './street-life';
@@ -127,15 +127,19 @@ async function start() {
       ]);
       const renderer = new WebGPURenderer({ powerPreference: 'high-performance' });
       await renderer.init();
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.PCFShadowMap;
-      return {
-        renderer,
-        backend: renderer.coordinateSystem === THREE.WebGPUCoordinateSystem ? 'WebGPU' : 'WebGL 2 (node fallback)',
-        nodes: nodeSceneLighting(renderer, scene),
-        graphics: new NodeRenderPipeline(renderer, scene, camera),
-        legacy: undefined,
-      };
+      const webgpu = renderer.coordinateSystem === THREE.WebGPUCoordinateSystem;
+      if (webgpu || canRenderHalfFloat(renderer.getContext() as WebGL2RenderingContext)) {
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFShadowMap;
+        return {
+          renderer,
+          backend: webgpu ? 'WebGPU' : 'WebGL 2 (node fallback)',
+          nodes: nodeSceneLighting(renderer, scene),
+          graphics: new NodeRenderPipeline(renderer, scene, camera),
+          legacy: undefined,
+        };
+      }
+      renderer.dispose();
     }
     const renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance' });
     renderer.shadowMap.enabled = true;
