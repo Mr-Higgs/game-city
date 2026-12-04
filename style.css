@@ -21,7 +21,7 @@ body { margin: 0; overflow: hidden; }
   background: linear-gradient(180deg, #14232f57, transparent 28%, transparent 75%, #17293176);
 }
 
-.masthead, .location, .help, .clock, .vehicle-info, .heat {
+.masthead, .clock, .heat {
   position: absolute;
   z-index: 1;
   pointer-events: none;
@@ -61,9 +61,21 @@ body { margin: 0; overflow: hidden; }
   background: #142c39b0;
   font-variant-numeric: tabular-nums;
 }
+.lower-hud {
+  position: absolute;
+  z-index: 1;
+  inset: auto 32px 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+  pointer-events: none;
+  text-shadow: 0 2px 12px #162e3aab;
+}
+.map-stack, .vehicle-stack { display: grid; gap: 8px; }
+.map-stack { justify-items: start; }
+.vehicle-stack { justify-items: end; }
 .location {
-  bottom: 32px;
-  left: 32px;
   padding: 12px 18px;
   border-left: 2px solid #ffc395;
   background: linear-gradient(90deg, #142c39e8, #142c39a3);
@@ -72,17 +84,19 @@ body { margin: 0; overflow: hidden; }
 .district { font-family: Georgia, serif; font-size: clamp(22px, 3vw, 34px); line-height: 1.26; }
 .street { font-size: 11px; color: #efe8d7; letter-spacing: .04em; }
 .help {
-  right: 32px;
-  bottom: 32px;
+  grid-column: 1 / -1;
   display: flex;
-  gap: 13px;
+  gap: 6px 13px;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: center;
+  padding: 6px 10px;
+  border: 1px solid #fff2d263;
+  border-radius: 5px;
+  background: #142c39e8;
+  letter-spacing: .07em;
 }
 .help span { white-space: nowrap; }
 .vehicle-info {
-  bottom: 72px;
-  right: 32px;
   padding: 10px 13px;
   border: 1px solid #fff2d27a;
   border-radius: 5px;
@@ -90,7 +104,7 @@ body { margin: 0; overflow: hidden; }
   font-variant-numeric: tabular-nums;
 }
 .speedometer {
-  position: absolute; right: 32px; bottom: 116px; z-index: 1; display: flex; align-items: baseline;
+  display: flex; align-items: baseline;
   gap: 6px; padding: 7px 13px; border-radius: 5px; background: #142c39df; border: 1px solid #fff2d27a;
   pointer-events: none; font-variant-numeric: tabular-nums;
 }
@@ -107,19 +121,26 @@ body { margin: 0; overflow: hidden; }
 .menu-title { margin: 0 0 12px; font: 400 clamp(48px, 9vw, 98px)/1 Georgia, serif; letter-spacing: -.055em; }
 .menu-title em { color: #ffc9a3; }
 .menu-description { color: #eee4d3; margin: 0 0 24px; }
+.quick-controls {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 8px 14px;
+  margin: 0 0 24px; padding: 0; list-style: none; font-size: 13px;
+}
 .game-menu button, .game-menu select {
   padding: 8px 12px; border: 1px solid #fff2d27a; border-radius: 5px;
   background: #264a59; color: #fff5df; font: inherit; cursor: pointer;
 }
 .game-menu button:hover, .game-menu button:focus-visible, .game-menu select:focus-visible { outline: 2px solid #ffc88f; }
 .game-menu .play { background: #ffc9a3; color: #142c39; margin-right: 10px; }
-.settings-panel > label, .bindings label { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.settings-panel > label, .binding-row, .settings-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .settings-panel > label { padding: 5px 0; }
+.settings-note { margin: 0 0 10px; color: #eee4d3; font-size: 12px; }
+.bindings-title { border-top: 1px solid #fff2d263; padding-top: 10px; margin: 14px 0 4px; font-size: 14px; }
 .bindings {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(178px, 1fr)); gap: 6px 15px;
-  border-top: 1px solid #fff2d263; margin-top: 12px; padding-top: 12px; font-size: 12px;
+  font-size: 12px;
 }
 .bindings button { min-width: 45px; }
+.bindings button[data-listening] { background: #ffc9a3; color: #142c39; }
 .bind-status { min-height: 1em; font-size: 12px; color: #ffc9a3; }
 .heat { top: 86px; right: 32px; text-align: right; }
 .stars { color: #ffc78c; font-size: 23px; letter-spacing: .13em; }
@@ -132,11 +153,11 @@ body { margin: 0; overflow: hidden; }
 .busted strong { font: 400 clamp(64px, 12vw, 150px) Georgia, serif; letter-spacing: -.06em; text-transform: none; }
 .busted span { font-size: 12px; font-weight: 750; }
 .minimap, .job {
-  position: absolute; z-index: 1; pointer-events: none; border: 1px solid #fff2d27a;
+  pointer-events: none; border: 1px solid #fff2d27a;
   background: #142c39db; border-radius: 8px;
 }
-.minimap { width: clamp(116px, 13vw, 192px); aspect-ratio: 1; left: 32px; bottom: 135px; }
-.job { top: 144px; right: 32px; width: min(245px, 38vw); padding: 13px 15px; }
+.minimap { width: clamp(116px, 13vw, 192px); aspect-ratio: 1; }
+.job { position: absolute; z-index: 1; top: 144px; right: 32px; width: min(245px, 38vw); padding: 13px 15px; }
 .job-status { color: #ffc88f; font-size: 10px; text-transform: uppercase; letter-spacing: .17em; font-weight: 750; }
 .job-status[data-phase="passed"] { color: #a8e0b9; }
 .job-status[data-phase="failed"] { color: #ffad9a; }
@@ -177,10 +198,8 @@ kbd {
 .error { position: absolute; top: 38%; margin: 0; width: 100%; padding: 2rem; text-align: center; }
 
 @media (max-width: 760px) {
-  .masthead, .location, .minimap { left: 15px; }
-  .clock, .help, .job, .heat, .speedometer, .vehicle-info { right: 15px; }
+  .masthead { left: 15px; }
+  .clock, .job, .heat { right: 15px; }
   .masthead, .clock { top: 16px; }
-  .location { bottom: 64px; }
-  .minimap { bottom: 155px; }
-  .help { bottom: 16px; left: 15px; justify-content: flex-start; }
+  .lower-hud { inset: auto 15px 16px; }
 }
