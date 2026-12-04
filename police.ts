@@ -3,11 +3,28 @@ import * as THREE from 'three';
 import { patrolPursuitSpeed } from './heat';
 import type { LaneGraph, Point } from './lanes';
 import { addCarColliders, carModel, type Vehicle } from './vehicle';
+import { roundGeometry, VehicleParts } from './vehicle-geometry.ts';
 
-type Patrol = { body: RAPIER.RigidBody; model: ReturnType<typeof carModel>; bar: THREE.Mesh; position: THREE.Vector3; heading: number; speed: number };
-const barGeometry = new THREE.BoxGeometry(1.05, .14, .24);
+type Patrol = { body: RAPIER.RigidBody; model: ReturnType<typeof carModel>; lenses: THREE.Mesh[]; position: THREE.Vector3; heading: number; speed: number };
 const blue = new THREE.MeshStandardMaterial({ color: 0x5ac5ff, emissive: 0x138dff, emissiveIntensity: 2.6, roughness: 0.15, metalness: 0.1 });
 const red = new THREE.MeshStandardMaterial({ color: 0xff554f, emissive: 0xff1822, emissiveIntensity: 2.4, roughness: 0.15, metalness: 0.1 });
+const blueOff = new THREE.MeshStandardMaterial({ color: 0x224a68, roughness: .24 });
+const redOff = new THREE.MeshStandardMaterial({ color: 0x682a36, roughness: .24 });
+const housing = new THREE.MeshStandardMaterial({ color: 0x202b32, metalness: .35, roughness: .4 });
+const barParts = new VehicleParts();
+barParts.rounded(housing, [0, .955, -.25], [1.14, .098, .265]);
+for (const side of [-1, 1]) barParts.box(housing, [side * .36, .92, -.25], [.17, .085, .2]);
+const barTemplate = barParts.meshes(false);
+
+function lightbar() {
+  const lenses = [red, blue].map((finish, i) => {
+    const lens = new THREE.Mesh(roundGeometry, finish);
+    lens.scale.set(.5, .072, .232);
+    lens.position.set((i ? 1 : -1) * .278, 1.009, -.25);
+    return lens;
+  });
+  return { base: barTemplate.map(mesh => mesh.clone()), lenses };
+}
 const sightRange = 46;
 
 export class Police {
@@ -56,12 +73,11 @@ export class Police {
     const heading = Math.atan2(focus.x - at.x, focus.z - at.z);
     const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(at.x, .57, at.z));
     addCarColliders(this.world, body, 'wagon');
-    const model = carModel('wagon', 0xe3edf1);
-    const bar = new THREE.Mesh(barGeometry, blue);
-    bar.position.set(0, .95, -.25);
-    model.group.add(bar);
+    const model = carModel('wagon', 0xe3edf1, true);
+    const { base, lenses } = lightbar();
+    model.group.add(...base, ...lenses);
     this.scene.add(model.group, model.shadow);
-    this.patrols.push({ body, model, bar, position: new THREE.Vector3(at.x, .57, at.z), heading, speed: 0 });
+    this.patrols.push({ body, model, lenses, position: new THREE.Vector3(at.x, .57, at.z), heading, speed: 0 });
   }
 
   private remove() {
@@ -130,11 +146,13 @@ export class Police {
   }
 
   draw(dt: number) {
-    for (const { model, bar, position, heading, speed } of this.patrols) {
+    for (const { model, lenses, position, heading, speed } of this.patrols) {
       model.group.position.copy(position);
       model.group.rotation.y = heading;
       model.shadow.position.set(position.x, .024, position.z);
-      bar.material = Math.floor(this.elapsed * 6) % 2 ? blue : red;
+      const pulse = Math.floor(this.elapsed * 16) % 8;
+      lenses[0].material = pulse === 0 || pulse === 2 ? red : redOff;
+      lenses[1].material = pulse === 4 || pulse === 6 ? blue : blueOff;
       for (const wheel of model.wheels) wheel.rotation.x += speed * dt * 3.1;
     }
   }

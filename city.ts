@@ -119,8 +119,13 @@ function rng(x: number, z: number) {
 
 class Stamps {
   readonly solids: SolidBox[] = [];
+  private readonly models: THREE.Object3D[] = [];
   private readonly batches = new Map<string, Stamp[]>();
   private readonly object = new THREE.Object3D();
+
+  model(model: THREE.Object3D) {
+    this.models.push(model);
+  }
 
   add(
     shape: Shape,
@@ -157,6 +162,7 @@ class Stamps {
 
   finish(materials: Record<Surface, THREE.Material>): ChunkData {
     const group = new THREE.Group();
+    if (this.models.length) group.add(...this.models);
     const detail = new THREE.Group();
     const color = new THREE.Color();
     group.add(detail);
