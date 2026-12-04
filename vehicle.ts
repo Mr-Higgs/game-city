@@ -130,12 +130,13 @@ export class Vehicle {
     const decel = (input.throttle < 0 && speed > 1.4) || (input.throttle > 0 && speed < -1.4);
     const reduced = speed * input.throttle > 0 ? 1 - Math.min(1, Math.abs(speed) / (input.throttle > 0 ? max : 8.5)) : 1;
     const thrust = decel ? 0 : input.throttle * force * reduced * (input.throttle < 0 ? .55 : 1);
+    const rearBrake = Math.hypot(x, z) < 2 ? 95 : 10;
     this.steering = THREE.MathUtils.damp(this.steering, -input.steer * (.56 / (1 + Math.abs(speed) * .038)), 9, dt);
     for (let i = 0; i < 4; i++) {
       const front = i % 2 === 0;
       this.controller.setWheelSteering(i, front ? this.steering : 0);
       this.controller.setWheelEngineForce(i, input.handbrake && !front ? 0 : thrust * (front ? .45 : .55));
-      this.controller.setWheelBrake(i, decel ? 115 : input.handbrake && !front ? 95 : input.throttle ? 0 : 1.8);
+      this.controller.setWheelBrake(i, decel ? 115 : input.handbrake && !front ? rearBrake : input.throttle ? 0 : 1.8);
       this.controller.setWheelFrictionSlip(i, input.handbrake && !front ? .44 : grip);
       this.controller.setWheelSideFrictionStiffness(i, input.handbrake && !front ? .24 : 1);
     }
@@ -160,10 +161,16 @@ export class Vehicle {
   }
 
   exit(physics: Physics) {
-    const side = carTypes[this.type].w / 2 + .82;
+    const { w, d } = carTypes[this.type];
+    const side = w / 2 + .82;
     for (const sign of [-1, 1]) {
       const p = new THREE.Vector3(this.position.x + sign * side * Math.cos(this.yaw), .18,
         this.position.z - sign * side * Math.sin(this.yaw));
+      if (physics.exitIsClear(p, this.body)) return p;
+    }
+    const forward = this.forward();
+    for (const sign of [-1, 1]) {
+      const p = new THREE.Vector3(this.position.x, .18, this.position.z).addScaledVector(forward, sign * (d / 2 + .82));
       if (physics.exitIsClear(p, this.body)) return p;
     }
     return null;
@@ -193,29 +200,59 @@ export class Vehicle {
 export class ChaseCamera {
   private readonly smooth = new THREE.Vector3();
   private readonly target = new THREE.Vector3();
-  private readonly offset = new THREE.Vector3();
   private readonly direction = new THREE.Vector3();
   private ready = false;
+  private heading = 0;
+  private manualYaw = 0;
+  private manualPitch = 0;
+  private orbitYaw = 0;
+  private orbitPitch = 0;
 
-  reset() { this.ready = false; }
+  reset() {
+    this.ready = false;
+    this.manualYaw = this.manualPitch = this.orbitYaw = this.orbitPitch = 0;
+  }
 
-  update(camera: THREE.PerspectiveCamera, car: Vehicle, physics: Physics, dt: number) {
+  look(dx: number, dy: number) {
+    this.manualYaw = THREE.MathUtils.clamp(this.manualYaw + dx, -Math.PI, Math.PI);
+    this.manualPitch = THREE.MathUtils.clamp(this.manualPitch + dy, -.24, .45);
+  }
+
+  update(camera: THREE.PerspectiveCamera, car: Vehicle, physics: Physics, dt: number,
+    look?: { turn: number; dragging: boolean; behind: boolean }) {
     this.target.copy(car.position);
     this.target.y += .95;
-    this.offset.copy(car.forward()).multiplyScalar(-(6.1 + car.speed * .045));
-    this.offset.y = 2.65 + car.speed * .016;
-    this.offset.add(this.target);
     if (!this.ready) {
       this.ready = true;
-      this.smooth.copy(this.offset);
+      this.smooth.copy(this.target);
+      this.heading = car.yaw;
     }
-    this.smooth.lerp(this.offset, 1 - Math.exp(-7 * dt));
-    this.direction.copy(this.smooth).sub(this.target);
+    const weight = 1 - Math.exp(-7 * dt);
+    this.smooth.lerp(this.target, weight);
+    const yawDelta = car.yaw - this.heading;
+    this.heading += Math.atan2(Math.sin(yawDelta), Math.cos(yawDelta)) * weight;
+
+    if (look?.turn) this.look(look.turn * dt * 1.9, 0);
+    if (!look?.turn && !look?.dragging) this.manualYaw = this.manualPitch = 0;
+    this.orbitYaw = THREE.MathUtils.damp(this.orbitYaw, look?.behind ? Math.PI : this.manualYaw, 8, dt);
+    this.orbitPitch = THREE.MathUtils.damp(this.orbitPitch, this.manualPitch, 8, dt);
+    const yaw = this.heading + this.orbitYaw;
+    const speed = car.speed;
+    const back = 6.1 + speed * .045;
+    const up = 2.65 + speed * .016;
+    const pitch = Math.atan2(up, back) + this.orbitPitch;
+    const radius = Math.hypot(back, up);
+    const horizontal = Math.cos(pitch) * radius;
+    const sin = Math.sin(yaw), cos = Math.cos(yaw);
+    this.direction.set(-sin * horizontal, Math.sin(pitch) * radius, -cos * horizontal);
+    this.direction.add(this.smooth).sub(this.target);
     const length = this.direction.length();
     if (length > 0) this.direction.multiplyScalar(1 / length);
-    const distance = physics.cameraDistance(this.target, this.direction, length, car.body);
+    const distance = physics.chaseCameraDistance(this.target, this.direction, length, car.body);
     camera.position.copy(this.target).addScaledVector(this.direction, distance);
-    this.target.addScaledVector(car.forward(), 1.6 + car.speed * .045);
+    const lead = 1.6 + speed * .045;
+    this.target.x += sin * lead;
+    this.target.z += cos * lead;
     camera.lookAt(this.target);
   }
 }

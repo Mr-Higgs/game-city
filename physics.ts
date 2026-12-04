@@ -12,7 +12,9 @@ export class Physics {
   private readonly streamed = new Map<string, RAPIER.Collider[]>();
   private readonly body: RAPIER.RigidBody;
   private readonly capsule: RAPIER.Collider;
+  private readonly onFootGroups: number;
   private readonly intent = { x: 0, y: 0, z: 0 };
+  private readonly cameraVolume = new RAPIER.Ball(.28);
   private pendingJump = 0;
   private verticalSpeed = 0;
   grounded = false;
@@ -27,6 +29,7 @@ export class Physics {
     this.body = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
       .setTranslation(x, CAPSULE_BASE + .17, z));
     this.capsule = this.world.createCollider(RAPIER.ColliderDesc.capsule(HALF_HEIGHT, RADIUS), this.body);
+    this.onFootGroups = this.capsule.collisionGroups();
     this.controller.enableAutostep(.24, .24, false);
     this.controller.enableSnapToGround(.24);
     const width = east - west;
@@ -64,6 +67,7 @@ export class Physics {
 
   setOnFoot(position: RAPIER.Vector | null) {
     this.body.setEnabled(position !== null);
+    this.capsule.setCollisionGroups(position ? this.onFootGroups : 0);
     this.pendingJump = 0;
     this.verticalSpeed = 0;
     this.grounded = false;
@@ -106,8 +110,14 @@ export class Physics {
     return Math.hypot(move.x, move.z) / STEP;
   }
 
-  cameraDistance(origin: RAPIER.Vector, direction: RAPIER.Vector, limit: number, vehicle?: RAPIER.RigidBody) {
-    const hit = this.world.castRay(new RAPIER.Ray(origin, direction), limit, true, undefined, undefined, this.capsule, vehicle);
+  cameraDistance(origin: RAPIER.Vector, direction: RAPIER.Vector, limit: number) {
+    const hit = this.world.castRay(new RAPIER.Ray(origin, direction), limit, true, undefined, undefined, this.capsule);
     return hit ? Math.max(.32, hit.timeOfImpact - .22) : limit;
+  }
+
+  chaseCameraDistance(origin: RAPIER.Vector, direction: RAPIER.Vector, limit: number, vehicle: RAPIER.RigidBody) {
+    const hit = this.world.castShape(origin, { x: 0, y: 0, z: 0, w: 1 }, direction, this.cameraVolume,
+      .02, limit, false, undefined, undefined, this.capsule, vehicle);
+    return hit?.time_of_impact ?? limit;
   }
 }
