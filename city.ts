@@ -629,7 +629,7 @@ export class City {
             vec3 H = normalize(L + V);
             float specTight = pow(max(dot(N, H), 0.0), 210.0) * 1.9;
             float specBroad = pow(max(dot(N, H), 0.0), 28.0) * 0.18;
-            color += uSunColor * (specTight + specBroad) * smoothstep(0.06, 0.28, uLight);
+            color += uSunColor * (specTight + specBroad) * smoothstep(0.22, 0.45, uLight);
 
             // Organic breaking shoreline surf & lacy nearshore foam
             float surfZone = 1.0 - smoothstep(1.5, 22.0, surf);
