@@ -6,14 +6,14 @@ export const actions = {
   lookBehind: ['Look back in vehicle', 'KeyC'],
   vehicle: ['Enter / exit vehicle', 'KeyF'], jobs: ['Jobs board', 'KeyM'],
   accept: ['Accept job', 'KeyJ'], survey: ['Survey view', 'KeyV'],
-  time: ['Advance time', 'KeyT'],
+  time: ['Advance time', 'KeyT'], weather: ['Cycle weather override (debug)', 'KeyY'],
 } as const;
 export type Action = keyof typeof actions;
 export const actionNames = Object.keys(actions) as Action[];
 export const qualityLevels = {
   low: { label: 'Low', cascades: 1, shadowSize: 1024, aoScale: 0, aoSamples: 0, reflections: 'off', npcCap: 30, textureCap: 512 },
   medium: { label: 'Medium', cascades: 2, shadowSize: 2048, aoScale: .5, aoSamples: 6, reflections: 'off', npcCap: 60, textureCap: 1024 },
-  high: { label: 'High', cascades: 3, shadowSize: 2048, aoScale: .5, aoSamples: 9, reflections: 'off', npcCap: 100, textureCap: 2048 },
+  high: { label: 'High', cascades: 3, shadowSize: 2048, aoScale: .5, aoSamples: 9, reflections: 'wet', npcCap: 100, textureCap: 2048 },
   ultra: { label: 'Ultra', cascades: 3, shadowSize: 4096, aoScale: 1, aoSamples: 24, reflections: 'glossy', npcCap: 150, textureCap: 2048 },
 } as const;
 type Quality = keyof typeof qualityLevels;
@@ -28,7 +28,7 @@ export const effectNames = Object.keys(graphicsEffects) as GraphicsEffect[];
 const effectLevel = (value: unknown): value is EffectLevel => value === 'off' || value === 'low' || value === 'high';
 const defaults = (quality: Quality): Record<GraphicsEffect, EffectLevel> => ({
   ao: quality === 'low' ? 'off' : quality === 'ultra' ? 'high' : 'low',
-  reflections: quality === 'ultra' ? 'high' : 'off',
+  reflections: quality === 'ultra' ? 'high' : quality === 'high' ? 'low' : 'off',
   fog: 'low', bloom: quality === 'low' ? 'off' : 'low', tone: 'high', grade: 'high',
   aa: quality === 'low' ? 'off' : quality === 'ultra' ? 'high' : 'low',
   blur: quality === 'low' ? 'off' : 'low', grain: 'low', vignette: 'low',
@@ -43,6 +43,8 @@ export class Settings {
   quality: Quality = 'high';
   effects: Partial<Record<GraphicsEffect, EffectLevel>> = {};
   audio = true;
+  ambience = true;
+  weatherEffects = true;
   keys = defaultKeys();
 
   resetKeys() { this.keys = defaultKeys(); }
@@ -78,6 +80,8 @@ export class Settings {
         if (effectLevel(level)) this.effects[effect] = level;
       }
       if (typeof saved.audio === 'boolean') this.audio = saved.audio;
+      if (typeof saved.ambience === 'boolean') this.ambience = saved.ambience;
+      if (typeof saved.weatherEffects === 'boolean') this.weatherEffects = saved.weatherEffects;
       for (const action of actionNames) this.bind(action, saved.keys?.[action]);
     } catch {}
   }

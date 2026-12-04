@@ -14,6 +14,8 @@ interface FrameLook {
   horizon: THREE.Color;
   sunColor: THREE.Color;
   sunDirection: THREE.Vector3;
+  weatherHaze: number;
+  roadWetness: number;
 }
 
 type Uniforms = Record<string, { value: unknown }>;
@@ -87,6 +89,7 @@ export class WebGLPipeline {
     beauty: this.beauty.texture, sceneDepth: this.depth, aoMap: this.aoTarget.texture, glossyMask: this.glossyMask.texture,
     projection: null, inverseProjection: null, cameraWorld: null,
     aoPixel: new THREE.Vector2(), sunDirection: null, sunColor: null, horizon: null, fog: 0, sunlight: 0, aoStrength: 0,
+    reflectionsActive: false,
   }, { REFLECTION_STEPS: 0 });
   private readonly bloom = this.pass(bloomFilter, { inputMap: null, offset: new THREE.Vector2(), prefilter: false });
   private readonly grade = this.pass(displayGrade, {
@@ -96,6 +99,8 @@ export class WebGLPipeline {
   private readonly film = this.pass(filmFinish, { inputMap: null, blur: 0, grain: 0, vignette: 0, frame: 0 });
   private aa: EffectLevel = 'off';
   private reflectionSteps = 0;
+  private wetOnly = false;
+  private hazeStrength = 0;
   private speedBlur = 0;
   private frame = 0;
 
@@ -127,12 +132,14 @@ export class WebGLPipeline {
     const level = (name: Parameters<Settings['effect']>[0]) => settings.effect(name);
     const aoScale = level('ao') === 'off' ? 0 : level('ao') === 'high' ? preset.aoScale || .5 : .5;
     const aoSamples = level('ao') === 'high' ? Math.max(12, preset.aoSamples) : preset.aoSamples || 6;
-    const reflectionSteps = preset.reflections === 'glossy' ? strength(level('reflections'), 12, 24) : 0;
+    this.wetOnly = preset.reflections === 'wet';
+    const reflectionSteps = preset.reflections === 'glossy' ? strength(level('reflections'), 12, 24)
+      : this.wetOnly ? strength(level('reflections'), 8, 12) : 0;
     this.aa = level('aa');
     this.speedBlur = strength(level('blur'), .04, .065);
     const scene = this.geometry.uniforms;
     scene.aoStrength.value = strength(level('ao'), .48, .67);
-    scene.fog.value = strength(level('fog'), .00135, .0035);
+    this.hazeStrength = strength(level('fog'), .00135, .0035);
     this.grade.uniforms.bloom.value = strength(level('bloom'), .17, .28);
     this.grade.uniforms.tone.value = strength(level('tone'), .6, 1);
     this.grade.uniforms.gradeStrength.value = strength(level('grade'), .5, 1);
@@ -176,8 +183,10 @@ export class WebGLPipeline {
     scene.sunColor.value = look.sunColor;
     scene.sunDirection.value = look.sunDirection;
     scene.sunlight.value = look.sunlight;
+    scene.fog.value = this.hazeStrength * (1 + look.weatherHaze);
     let hdr = this.beauty.texture;
-    const reflections = this.reflectionSteps > 0;
+    const reflections = this.reflectionSteps > 0 && (!this.wetOnly || look.roadWetness > .08);
+    scene.reflectionsActive.value = reflections;
     if (scene.aoStrength.value || scene.fog.value || reflections) {
       if (scene.aoStrength.value) {
         const old = renderer.getClearColor(new THREE.Color());
@@ -186,7 +195,7 @@ export class WebGLPipeline {
         this.draw(this.ao, this.aoTarget);
         renderer.setClearColor(old, alpha);
       }
-      if (reflections) this.glossyMask.render(renderer, this.scene, this.camera);
+      if (reflections) this.glossyMask.render(renderer, this.scene, this.camera, look.roadWetness, this.wetOnly);
       this.draw(this.geometry, this.effectsTarget);
       hdr = this.effectsTarget.texture;
     }

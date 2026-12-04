@@ -12,7 +12,10 @@ export class GlossyMask {
 
   constructor(depth: THREE.DepthTexture) {
     this.mask = new THREE.ShaderMaterial({
-      uniforms: { sceneDepth: { value: depth }, size: { value: new THREE.Vector2() } },
+      uniforms: {
+        sceneDepth: { value: depth }, size: { value: new THREE.Vector2() },
+        strength: { value: 1 },
+      },
       vertexShader: /* glsl */`
         varying vec3 viewNormal;
         void main() {
@@ -27,13 +30,18 @@ export class GlossyMask {
         varying vec3 viewNormal;
         uniform highp sampler2D sceneDepth;
         uniform vec2 size;
+        uniform float strength;
         void main() {
           float depth = texture2D(sceneDepth, gl_FragCoord.xy / size).r;
           if (gl_FragCoord.z > depth + .000006) discard;
-          gl_FragColor = vec4(normalize(viewNormal) * .5 + .5, 1.0);
+          gl_FragColor = vec4(normalize(viewNormal) * .5 + .5, strength);
         }
       `,
     });
+    this.mask.onBeforeRender = (_renderer, _scene, _camera, _geometry, object) => {
+      this.mask.uniforms.strength.value = object.userData.reflectionStrength;
+      this.mask.uniformsNeedUpdate = true;
+    };
   }
 
   setSize(w: number, h: number) {
@@ -41,14 +49,16 @@ export class GlossyMask {
     this.mask.uniforms.size.value.set(w, h);
   }
 
-  render(renderer: THREE.WebGLRenderer, source: THREE.Scene, camera: THREE.Camera) {
+  render(renderer: THREE.WebGLRenderer, source: THREE.Scene, camera: THREE.Camera, wetness = 0, wetOnly = false) {
     this.scene.clear();
     source.traverseVisible(object => {
       const mesh = object as THREE.InstancedMesh;
       if (!mesh.isMesh || Array.isArray(mesh.material)) return;
       const material = mesh.material as THREE.MeshPhysicalMaterial;
-      if (!material.isMeshStandardMaterial || !material.visible || material.transparent
-          || material.roughness > .36 || !(material.clearcoat > .4 || material.metalness > .55)) return;
+      if (!material.isMeshStandardMaterial || !material.visible || material.transparent) return;
+      const road = material.name === 'road' && wetness > .08;
+      if (!road && (wetOnly || material.roughness > .36
+          || !(material.clearcoat > .4 || material.metalness > .55))) return;
       let proxy = this.proxies.get(mesh);
       if (!proxy) {
         if (mesh.isInstancedMesh) {
@@ -68,6 +78,7 @@ export class GlossyMask {
         this.proxies.set(mesh, proxy);
       }
       if (mesh.isInstancedMesh) (proxy as THREE.InstancedMesh).count = mesh.count;
+      proxy.userData.reflectionStrength = road ? wetness * .8 : 1;
       proxy.matrix.copy(mesh.matrixWorld);
       proxy.matrixWorldNeedsUpdate = true;
       this.scene.add(proxy);

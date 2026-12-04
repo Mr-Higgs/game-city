@@ -17,7 +17,9 @@ import { ArtTextureBudget } from './render-texture-budget';
 import { actions, actionNames, effectNames, graphicsEffects, keyLabel, qualityLevels, Settings, type Action, type EffectLevel, type GraphicsEffect } from './settings';
 import { StreetLife } from './street-life';
 import { ChaseCamera, Vehicle, parked, type DriveInput } from './vehicle';
+import { Rain } from './rain';
 import { Wayfinding } from './wayfinding';
+import { duskLights, gameHoursPerSecond, streetDensity, Weather, weatherLabels } from './weather';
 import './style.css';
 
 const app = document.querySelector<HTMLElement>('#app')!;
@@ -90,10 +92,12 @@ app.innerHTML = `
         <details class="graphics-effects">
           <summary>Individual effects</summary>
           ${effectNames.map(effect => `<label>${graphicsEffects[effect]} <select data-effect="${effect}"><option value="off">Off</option><option value="low">Low</option><option value="high">High</option></select></label>`).join('')}
-          <p class="settings-note effects-note">Screen-space reflections are available on Ultra.</p>
+          <p class="settings-note effects-note">Screen-space reflections: wet roads on High, wet and glossy surfaces on Ultra.</p>
         </details>
         <label>Sound effects <input class="sound" type="checkbox" aria-describedby="sound-note"></label>
-        <p class="settings-note" id="sound-note">Plays engine sounds and job cues. Free roaming on foot is quiet.</p>
+        <p class="settings-note" id="sound-note">Engine, tires, passing vehicles and job cues.</p>
+        <label>City ambience <input class="ambience" type="checkbox"></label>
+        <label>Rain particles and lightning flashes <input class="weather-effects" type="checkbox"></label>
         <h3 class="bindings-title">Keyboard controls</h3>
         <p class="settings-note">Select a key to change it. If the new key is in use, the two controls swap.</p>
         <div class="bindings">${actionNames.map(action => `<div class="binding-row"><span>${actions[action][0]}</span><button data-bind="${action}"></button></div>`).join('')}</div>
@@ -112,6 +116,7 @@ async function start() {
   settings.load();
   const audio = new GameAudio();
   audio.enabled = settings.audio;
+  audio.ambienceEnabled = settings.ambience;
   const renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -121,6 +126,8 @@ async function start() {
   scene.add(city.group);
   const hdr = canRenderHdr(renderer);
   const lighting = new Lighting(scene, camera, hdr ? renderer : undefined);
+  const weather = new Weather();
+  const rain = new Rain(scene);
   const graphics = hdr ? new WebGLPipeline(renderer, scene, camera) : new DirectWebGLPipeline(renderer, scene, camera);
   const artTextures = new ArtTextureBudget();
   const meter = new GraphicsMeter(document.querySelector<HTMLOutputElement>('.graphics-meter')!, renderer, scene, graphics.backend);
@@ -257,7 +264,7 @@ async function start() {
   const refreshEffects = () => effects.forEach(select => {
     const effect = select.dataset.effect as GraphicsEffect;
     select.value = hdr ? settings.effect(effect) : 'off';
-    select.disabled = !hdr || (effect === 'reflections' && settings.quality !== 'ultra');
+    select.disabled = !hdr || (effect === 'reflections' && qualityLevels[settings.quality].reflections === 'off');
   });
   if (!hdr) menu.querySelector('.effects-note')!.textContent = 'Post-processing needs HDR framebuffer support. Using direct rendering.';
   refreshEffects();
@@ -277,6 +284,18 @@ async function start() {
     audio.enabled = settings.audio = sound.checked;
     settings.save();
     audio.unlock();
+  });
+  const ambience = menu.querySelector<HTMLInputElement>('.ambience')!;
+  ambience.checked = settings.ambience;
+  ambience.addEventListener('change', () => {
+    audio.ambienceEnabled = settings.ambience = ambience.checked;
+    settings.save();
+  });
+  const weatherEffects = menu.querySelector<HTMLInputElement>('.weather-effects')!;
+  weatherEffects.checked = settings.weatherEffects;
+  weatherEffects.addEventListener('change', () => {
+    settings.weatherEffects = weatherEffects.checked;
+    settings.save();
   });
   bindingButtons.forEach(button => button.addEventListener('click', () => {
     button.focus();
@@ -306,6 +325,13 @@ async function start() {
   let nearby: Ride | null = null;
   const vehicles: readonly Ride[] = [...cars, boat, ...helicopters];
   let hour = 15.6;
+  let day = 0;
+  let densityHour = -1;
+  const advanceClock = (hours: number) => {
+    hour += hours;
+    if (hour >= 24) { hour -= 24; day++; }
+  };
+  const listenerRight = new THREE.Vector3();
   let previous = performance.now();
   const started = previous;
   city.update(player.position.x, player.position.z, 0, 1);
@@ -449,7 +475,8 @@ async function start() {
       event.preventDefault();
       if (!survey && !activeVehicle && !event.repeat) player.jump();
     }
-    if (!event.repeat && event.code === settings.keys.time) hour = (hour + 4) % 24;
+    if (!event.repeat && event.code === settings.keys.time) advanceClock(4);
+    if (!event.repeat && event.code === settings.keys.weather) weather.cycle();
     if (!event.repeat && event.code === settings.keys.survey) {
       survey = !survey;
       const focus = playerFocus();
@@ -486,6 +513,8 @@ async function start() {
     graphics.render({
       hour, sunlight, speed: survey ? 0 : activeVehicle?.speed ?? 0,
       horizon: lighting.horizon, sunColor: lighting.sunColor, sunDirection: lighting.sunDirection,
+      weatherHaze: weather.haze * .55 + weather.storm * .85 + weather.fog * 2.7,
+      roadWetness: weather.wetness,
     });
     meter.sample(now);
   };
@@ -498,7 +527,14 @@ async function start() {
       draw(now, sunlight);
       return;
     }
-    hour = (hour + delta / 21) % 24;
+    advanceClock(delta * gameHoursPerSecond);
+    weather.update(hour, day, delta);
+    const densitySlot = Math.floor(hour * 4);
+    if (densitySlot !== densityHour) {
+      const { traffic, crowd } = streetDensity(hour);
+      streetLife.setDensity(traffic, crowd);
+      densityHour = densitySlot;
+    }
     const right = Number(held('right')) - Number(held('left'));
     const forward = Number(held('forward')) - Number(held('back'));
     if (survey) {
@@ -543,13 +579,32 @@ async function start() {
     }
     const seconds = (now - started) / 1000;
     const focus = survey ? anchor : playerFocus();
-    sunlight = lighting.update(hour, camera, seconds);
+    sunlight = lighting.update(hour, camera, seconds, weather, settings.weatherEffects);
+    rain.update(settings.weatherEffects ? weather.rain : 0, seconds, camera,
+      settings.quality === 'low' ? 650 : settings.quality === 'medium' ? 1050 : settings.quality === 'high' ? 1550 : 2100);
     boat.sync(seconds);
     const helicopter = activeVehicle instanceof Helicopter ? activeVehicle : null;
     const phase = book.phase;
     if (!survey) book.step(delta, helicopter ? null : focus, activeVehicle instanceof Vehicle, heat.stars, !!heat.respawn);
     if (phase !== book.phase && (book.phase === 'passed' || book.phase === 'failed')) audio.cue(book.phase);
-    audio.update(!survey && !!activeVehicle && !helicopter, activeVehicle?.speed ?? 0, drive.throttle);
+    const localDistrict = districtAt(focus.x, focus.z);
+    if (!survey && settings.audio && !paused) {
+      const car = activeVehicle instanceof Vehicle ? activeVehicle : null;
+      const velocity = car?.body.linvel();
+      const vx = velocity?.x ?? 0, vz = velocity?.z ?? 0;
+      listenerRight.setFromMatrixColumn(camera.matrixWorld, 0);
+      streetLife.eachAudibleCar((x, z, speed, yaw) =>
+        audio.samplePassingCar(x - focus.x, z - focus.z, speed, yaw, vx, vz, listenerRight.x, listenerRight.z));
+      const lateral = car ? Math.abs(vx * Math.cos(car.yaw) - vz * Math.sin(car.yaw)) : 0;
+      const slip = car ? Math.min(1, Math.max(0, lateral - 1) * .27 + (drive.handbrake ? car.speed * .045 : 0)) : 0;
+      const night = duskLights(hour);
+      audio.update(!!activeVehicle && !helicopter, activeVehicle?.speed ?? 0, drive.throttle, slip, {
+        coast: Math.max(0, 1 - Math.abs(COAST - focus.x) / 125),
+        urban: (localDistrict === 'prism' ? 1 : localDistrict === 'ember' ? .73 : localDistrict === 'reef' ? .52 : .25) * (1 - night * .68),
+        night: night * (1 - weather.rain) * (localDistrict === 'lago' ? 1 : .45),
+        rain: weather.rain, thunder: weather.thunder, seconds,
+      });
+    } else audio.update(false, 0, 0);
     const startStatus = survey || helicopter ? 'unavailable' : book.startStatus(focus, activeVehicle instanceof Vehicle);
     jobKey.hidden = startStatus !== 'ready';
     const vehicleBinding = keyLabel(settings.keys.vehicle);
@@ -559,7 +614,7 @@ async function start() {
     else if (activeVehicle) mapForward.copy(activeVehicle.forward());
     else mapForward.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
     wayfinding.update(book, focus, mapForward, seconds, objective, survey ? [] : police.positions);
-    city.update(focus.x, focus.z, seconds, sunlight, lighting);
+    city.update(focus.x, focus.z, seconds, sunlight, lighting, { hour, day, wetness: weather.wetness });
     const vehicleLabel = activeVehicle
       ? `${activeVehicle.label}  /  ${helicopter && !helicopter.landed ? 'Land to exit'
         : !helicopter && activeVehicle.speed >= 4 ? 'Slow to exit'
@@ -576,7 +631,7 @@ async function start() {
     if (speedValue.textContent !== kmh) speedValue.textContent = kmh;
     vehicleInfo.hidden = survey || !vehicleLabel;
     if (vehicleInfo.textContent !== vehicleLabel) vehicleInfo.textContent = vehicleLabel;
-    const entry = districts[districtAt(focus.x, focus.z)];
+    const entry = districts[localDistrict];
     const address = activeVehicle === boat ? 'Glassreef Waters'
       : focus.x >= pier.start && focus.x <= pier.end && Math.abs(focus.z - pier.z) < pier.halfWidth ? 'Sunwake Pier'
       : airportContains(focus.x, focus.z) ? airport.name
@@ -588,6 +643,12 @@ async function start() {
     }
     if (street.textContent !== address) street.textContent = address;
     if (clock.textContent !== localTime) clock.textContent = localTime;
+    const conditions = `${weatherLabels[weather.mode]}${weather.override ? ' (forced)' : ''}`;
+    if (clock.dataset.weather !== conditions) {
+      clock.dataset.weather = conditions;
+      clock.title = conditions;
+      clock.setAttribute('aria-label', `Local time; ${conditions}`);
+    }
     draw(now, sunlight);
     drewFirstFrame = true;
   });
