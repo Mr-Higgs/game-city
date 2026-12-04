@@ -1,8 +1,28 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { DoubleSide, MeshLambertMaterial, MeshStandardMaterial, Texture, WebGLCoordinateSystem, WebGPUCoordinateSystem } from 'three';
+import { crowdBatchMaterial } from './crowd-material.ts';
 import { bodyCount, crowdAppearance, crowdLimit, crowdTier, nearCrowd, sidewalkTrack, variantCount } from './crowd-profile.ts';
 import { streetDensity } from './weather.ts';
+
+test('WebGPU crowd batches share a lit atlas cutout without changing the near or WebGL material', () => {
+  const atlas = new Texture();
+  const source = new MeshStandardMaterial({ map: atlas, color: 0x123456, side: DoubleSide,
+    alphaTest: .35, alphaToCoverage: true, depthWrite: false });
+  const batchMaterial = crowdBatchMaterial(WebGPUCoordinateSystem);
+  const material = batchMaterial(source);
+  assert.ok(material instanceof MeshLambertMaterial);
+  assert.equal(batchMaterial(source), material);
+  assert.equal(material.map, atlas);
+  assert.equal(material.color.getHex(), source.color.getHex());
+  assert.equal(material.side, DoubleSide);
+  assert.equal(material.alphaTest, .35);
+  assert.equal(material.alphaToCoverage, true);
+  assert.equal(material.depthWrite, true);
+  assert.equal(source.depthWrite, false);
+  assert.equal(crowdBatchMaterial(WebGLCoordinateSystem)(source), source);
+});
 
 test('crowd seeds select all fitted combinations, with bounded height and varied movement', () => {
   const combinations = new Set();

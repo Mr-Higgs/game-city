@@ -4,6 +4,7 @@ import { Color, InstancedMesh, Matrix4, PerspectiveCamera, Scene, Vector3 } from
 import { City } from './city.ts';
 import { Lighting } from './lighting.ts';
 import { NodeCascadeShadows, nodeSceneMaterials } from './node-scene.ts';
+import { releaseDisposedInstances } from './node-render-resources.ts';
 import { Rain } from './rain.ts';
 import { Weather } from './weather.ts';
 
@@ -15,6 +16,26 @@ const instances = mesh => Array.from({ length: mesh.count }, (_, index) => {
   const matrix = new Matrix4();
   mesh.getMatrixAt(index, matrix);
   return matrix.elements;
+});
+
+test('disposing a streamed batch releases all its node render passes without disposing shared materials', () => {
+  const city = new City();
+  city.update(3, 3, 0, 1);
+  const roads = batch(city.collisionChunks().get('0,0').group, 'road');
+  let released = 0;
+  let materialDisposals = 0;
+  roads.material.addEventListener('dispose', () => materialDisposals++);
+  const cache = { createRenderObject(object) {
+    return { object, onDispose: () => released++, dispose() { this.onDispose(); } };
+  } };
+  releaseDisposedInstances({ _objects: cache });
+  cache.createRenderObject(roads);
+  cache.createRenderObject(roads);
+  const alreadyReleased = cache.createRenderObject(roads);
+  alreadyReleased.dispose();
+  city.update(420, -400, 0, 1);
+  assert.equal(released, 3);
+  assert.equal(materialDisposals, 0);
 });
 
 test('Prism wall and lobby bays are instanced on all four sides of the original building collider', () => {

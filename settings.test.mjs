@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { qualityLevels, Settings } from './settings.ts';
 import { gradeAt } from './render-look.ts';
-import { rendererChoice } from './renderer-choice.ts';
+import { canRenderHalfFloat, rendererChoice } from './renderer-choice.ts';
 import { reflectionStrength } from './render-reflections.ts';
 import { MeshPhysicalMaterial, MeshStandardMaterial } from 'three';
 
@@ -60,6 +60,32 @@ test('renderer query overrides the rollout default only for supported backends',
   assert.equal(rendererChoice('?renderer=webgpu'), 'webgpu');
   assert.equal(rendererChoice('?renderer=webgl', 'webgpu'), 'webgl');
   assert.equal(rendererChoice('?renderer=unknown', 'webgpu'), 'webgpu');
+});
+
+test('WebGL node fallback checks framebuffer completeness and restores bindings', () => {
+  const bindings = new Map([[1, 'previous framebuffer'], [2, 'previous renderbuffer']]);
+  const disposed = [];
+  let extension = false, status = 0;
+  const gl = {
+    DRAW_FRAMEBUFFER: 1, DRAW_FRAMEBUFFER_BINDING: 1, RENDERBUFFER: 2, RENDERBUFFER_BINDING: 2,
+    RGBA16F: 3, COLOR_ATTACHMENT0: 4, FRAMEBUFFER_COMPLETE: 5,
+    getExtension: name => extension && name === 'EXT_color_buffer_half_float',
+    getParameter: key => bindings.get(key),
+    createFramebuffer: () => 'probe framebuffer', createRenderbuffer: () => 'probe renderbuffer',
+    bindFramebuffer: (target, value) => bindings.set(target, value),
+    bindRenderbuffer: (target, value) => bindings.set(target, value),
+    renderbufferStorage: () => {}, framebufferRenderbuffer: () => {},
+    checkFramebufferStatus: () => status,
+    deleteRenderbuffer: buffer => disposed.push(buffer), deleteFramebuffer: buffer => disposed.push(buffer),
+  };
+  assert.equal(canRenderHalfFloat(gl), false);
+  assert.deepEqual(disposed, []);
+  extension = true;
+  assert.equal(canRenderHalfFloat(gl), false);
+  assert.deepEqual([...bindings.values()], ['previous framebuffer', 'previous renderbuffer']);
+  assert.deepEqual(disposed, ['probe renderbuffer', 'probe framebuffer']);
+  status = gl.FRAMEBUFFER_COMPLETE;
+  assert.equal(canRenderHalfFloat(gl), true);
 });
 
 test('shared reflection mask selects wet asphalt or opaque glossy surfaces', () => {

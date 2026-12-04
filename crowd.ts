@@ -7,6 +7,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import basisJs from 'three/addons/libs/basis/basis_transcoder.js?url';
 import basisWasm from 'three/addons/libs/basis/basis_transcoder.wasm?url';
 import { bodyCount, crowdAppearance, crowdTier, variantCount } from './crowd-profile.ts';
+import { crowdBatchMaterial } from './crowd-material.ts';
 
 const maximumCrowd = 150;
 const axisX = new THREE.Vector3(1, 0, 0);
@@ -114,13 +115,14 @@ class NearWalker {
 type Batch = { mesh: THREE.InstancedMesh; local: THREE.Matrix4 };
 type Kit = { near: THREE.Object3D[][]; batches: Batch[][] };
 
-function batch(root: THREE.Object3D, name: string) {
+function batch(root: THREE.Object3D, name: string, materialFor: ReturnType<typeof crowdBatchMaterial>) {
   const part = root.getObjectByName(name);
   const primitive = part instanceof THREE.Mesh ? part : part?.children.find(child => child instanceof THREE.Mesh);
   if (!(primitive instanceof THREE.Mesh) || primitive instanceof THREE.SkinnedMesh) {
     throw new Error(`Crowd kit is missing static LOD ${name}`);
   }
-  const instances = new THREE.InstancedMesh(primitive.geometry, primitive.material, maximumCrowd);
+  const material = Array.isArray(primitive.material) ? primitive.material.map(materialFor) : materialFor(primitive.material);
+  const instances = new THREE.InstancedMesh(primitive.geometry, material, maximumCrowd);
   instances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   instances.frustumCulled = false;
   instances.receiveShadow = true;
@@ -150,8 +152,9 @@ async function loadCrowd(renderer: THREE.WebGLRenderer | WebGPURenderer): Promis
       if (!source) throw new Error(`Crowd kit is missing body ${index}, variant ${style}`);
       return source;
     }));
+    const materialFor = crowdBatchMaterial(renderer.coordinateSystem);
     return { near, batches: ['mid', 'far'].map(tier =>
-      Array.from({ length: bodyCount }, (_, index) => batch(scene, `${bodyName(index)}_${tier}`))) };
+      Array.from({ length: bodyCount }, (_, index) => batch(scene, `${bodyName(index)}_${tier}`, materialFor))) };
   } finally {
     ktx2.dispose();
   }
