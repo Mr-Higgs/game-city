@@ -5,6 +5,7 @@ export const STEP = 1 / 60;
 const HALF_HEIGHT = .48;
 const RADIUS = .33;
 export const CAPSULE_BASE = HALF_HEIGHT + RADIUS;
+type ShoreOpening = { z: number; halfWidth: number };
 
 export class Physics {
   readonly world = new RAPIER.World({ x: 0, y: -23, z: 0 });
@@ -19,12 +20,12 @@ export class Physics {
   private verticalSpeed = 0;
   grounded = false;
 
-  static async create(x: number, z: number, west: number, east: number, limit: number) {
+  static async create(x: number, z: number, west: number, east: number, limit: number, opening?: ShoreOpening) {
     await RAPIER.init();
-    return new Physics(x, z, west, east, limit);
+    return new Physics(x, z, west, east, limit, opening);
   }
 
-  private constructor(x: number, z: number, west: number, east: number, limit: number) {
+  private constructor(x: number, z: number, west: number, east: number, limit: number, opening?: ShoreOpening) {
     this.world.timestep = STEP;
     this.body = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
       .setTranslation(x, CAPSULE_BASE + .17, z));
@@ -36,7 +37,12 @@ export class Physics {
     const center = (west + east) / 2;
     this.box({ x: center, y: -.5, z: 0, w: width + 4, h: 1, d: 2 * limit + 4 });
     this.box({ x: west - 1, y: 4, z: 0, w: 2, h: 10, d: 2 * limit + 4 });
-    this.box({ x: east + 1, y: 4, z: 0, w: 2, h: 10, d: 2 * limit + 4 });
+    const eastWall = (from: number, to: number) =>
+      this.box({ x: east + 1, y: 4, z: (from + to) / 2, w: 2, h: 10, d: to - from });
+    if (opening) {
+      eastWall(-limit - 2, opening.z - opening.halfWidth);
+      eastWall(opening.z + opening.halfWidth, limit + 2);
+    } else eastWall(-limit - 2, limit + 2);
     this.box({ x: center, y: 4, z: -limit - 1, w: width + 4, h: 10, d: 2 });
     this.box({ x: center, y: 4, z: limit + 1, w: width + 4, h: 10, d: 2 });
   }
