@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
+import { patrolPursuitSpeed } from './heat';
 import type { LaneGraph, Point } from './lanes';
 import { addCarColliders, carModel, type Vehicle } from './vehicle';
 
@@ -7,6 +8,7 @@ type Patrol = { body: RAPIER.RigidBody; model: ReturnType<typeof carModel>; bar:
 const barGeometry = new THREE.BoxGeometry(1.05, .14, .24);
 const blue = new THREE.MeshLambertMaterial({ color: 0x5ac5ff, emissive: 0x138dff, emissiveIntensity: 1.8 });
 const red = new THREE.MeshLambertMaterial({ color: 0xff554f, emissive: 0xff0a18, emissiveIntensity: 1.4 });
+const sightRange = 46;
 
 export class Police {
   private readonly patrols: Patrol[] = [];
@@ -15,6 +17,7 @@ export class Police {
   private readonly rayDirection = new THREE.Vector3();
   private elapsed = 0;
   private cooldown = 0;
+  private lastKnown: Point | null = null;
   private readonly world: RAPIER.World;
   private readonly scene: THREE.Scene;
   private readonly graph: LaneGraph;
@@ -26,6 +29,7 @@ export class Police {
   }
 
   get positions(): readonly Point[] { return this.patrols.map(patrol => patrol.position); }
+  get traffic(): readonly { readonly position: Point; readonly speed: number }[] { return this.patrols; }
 
   private clear(from: Point, to: Point, height: number, limit: number, exclude?: RAPIER.RigidBody) {
     this.rayOrigin.set(from.x, height, from.z);
@@ -70,24 +74,30 @@ export class Police {
 
   step(dt: number, focus: Point, stars: number, car: Vehicle | null) {
     const count = Math.min(stars, 5);
+    const limitedSight = car !== null && stars > 0 && stars < 4;
+    if (!limitedSight) this.lastKnown = null;
+    else if (!this.lastKnown || this.patrols.some(patrol => this.clear(patrol.position, focus, 1.24, sightRange))) {
+      this.lastKnown = { x: focus.x, z: focus.z };
+    }
+    const searchAt = this.lastKnown ?? focus;
     this.elapsed += dt;
     this.cooldown -= dt;
     if (this.patrols.length > count) this.remove();
     if (this.patrols.length < count && this.cooldown <= 0) {
       this.cooldown = 2.5;
-      this.spawn(focus);
+      this.spawn(searchAt);
     }
-    const pursuitSpeed = !car && stars <= 2 ? 6.5 : 19 + stars * 1.55;
+    const pursuitSpeed = patrolPursuitSpeed(stars, car !== null);
     for (const patrol of this.patrols) {
       const { position } = patrol;
-      if (this.clear(position, focus, 1.1, 100, car?.body)) this.target.set(focus.x, .57, focus.z);
+      if (this.clear(position, searchAt, 1.1, 100, car?.body)) this.target.set(searchAt.x, .57, searchAt.z);
       else {
         let best = Infinity;
         this.target.copy(position);
         for (const node of this.graph.nodes) {
           const here = Math.hypot(node.x - position.x, node.z - position.z);
           if (here < 4 || here > 73) continue;
-          const score = Math.hypot(node.x - focus.x, node.z - focus.z) + here * .19;
+          const score = Math.hypot(node.x - searchAt.x, node.z - searchAt.z) + here * .19;
           if (score >= best || !this.clear(position, node, 1.1, 73)) continue;
           best = score;
           this.target.set(node.x, .57, node.z);
@@ -98,7 +108,7 @@ export class Police {
       const desired = Math.atan2(dx, dz);
       const error = Math.atan2(Math.sin(desired - patrol.heading), Math.cos(desired - patrol.heading));
       patrol.heading += THREE.MathUtils.clamp(error, -dt * 2.9, dt * 2.9);
-      const distance = Math.hypot(position.x - focus.x, position.z - focus.z);
+      const distance = Math.hypot(position.x - searchAt.x, position.z - searchAt.z);
       const limit = Math.hypot(dx, dz) < 1 || distance < 6.4 ? 0 : distance < 14 ? Math.min(9, pursuitSpeed) : pursuitSpeed;
       patrol.speed = THREE.MathUtils.damp(patrol.speed, limit * Math.max(.12, Math.cos(error)), 3.2, dt);
       position.x += Math.sin(patrol.heading) * patrol.speed * dt;
@@ -112,7 +122,7 @@ export class Police {
     let seen = false;
     let close = false;
     for (const patrol of this.patrols) {
-      if (!this.clear(patrol.position, focus, 1.24, 46)) continue;
+      if (!this.clear(patrol.position, focus, 1.24, sightRange)) continue;
       seen = true;
       if (Math.hypot(patrol.position.x - focus.x, patrol.position.z - focus.z) < 9.5) close = true;
     }
@@ -132,5 +142,6 @@ export class Police {
   reset() {
     while (this.patrols.length) this.remove();
     this.cooldown = 0;
+    this.lastKnown = null;
   }
 }

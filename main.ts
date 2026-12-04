@@ -3,7 +3,7 @@ import { GameAudio } from './audio';
 import { addPierColliders, Boat, pier, pierModel } from './boat';
 import { City } from './city';
 import { CITY_EDGE, COAST, districtAt, districts, streetAt } from './districts';
-import { Heat } from './heat';
+import { Heat, recklessSpeed } from './heat';
 import { Lighting } from './lighting';
 import { MissionBook, missions } from './missions';
 import { Physics } from './physics';
@@ -128,8 +128,8 @@ async function start() {
     const activeCar = activeVehicle instanceof Vehicle ? activeVehicle : null;
     for (const car of cars) car.step(car === activeCar ? drive : parked, physics.world.timestep);
     boat.step(boat === activeVehicle ? drive : parked, physics.world.timestep);
-    streetLife.step(physics.world.timestep, focus, cars);
     police.step(physics.world.timestep, focus, heat.respawn ? 0 : heat.stars, activeCar);
+    streetLife.step(physics.world.timestep, focus, cars, police.traffic);
   };
   app.prepend(renderer.domElement);
 
@@ -313,7 +313,8 @@ async function start() {
       previousVelocity.set(v.x, v.z);
     }
     heatCar = car;
-    const reckless = !!car && (speed > 17 || (speed > 10 && drive.handbrake && drive.steer !== 0));
+    if (impact > 0) streetLife.reportCrash(focus);
+    const reckless = !!car && (speed > recklessSpeed || (speed > 10 && drive.handbrake && drive.steer !== 0));
     if (heat.step(dt, speed, impact, reckless, detection.seen, detection.close, car !== null)) {
       activeVehicle = nearby = heatCar = null;
       player.setOnFoot(new THREE.Vector3(424.9, .17, -119), .11);

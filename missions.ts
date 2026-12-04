@@ -89,7 +89,7 @@ export class MissionBook {
     if (this.phase === 'offer') return 'Find the job marker on the Tidewalk.';
     if (this.phase === 'passed') return 'Job complete. Pick another on the jobs board.';
     if (this.phase === 'failed') return this.failure + '. Pick a job to try again.';
-    if (this.selected.type === 'getaway') return 'Get out of the patrol’s sight and stay hidden until your wanted stars clear.';
+    if (this.selected.type === 'getaway') return 'Break line of sight and avoid speeding until the heat clears.';
     if (this.selected.type === 'race') return `Drive through gate ${this.next + 1} / ${this.selected.route.length}.`;
     return 'Deliver the radio part to the marked service stop.';
   }
