@@ -88,9 +88,11 @@ export class Vehicle {
   }
   yaw = 0;
   private steering = 0;
+  private readonly spawn: { x: number; z: number; yaw: number };
 
   constructor(type: CarType, world: RAPIER.World, scene: THREE.Scene, x: number, z: number, yaw: number) {
     this.type = type;
+    this.spawn = { x, z, yaw };
     const { w, d } = carTypes[type];
     this.yaw = yaw;
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
@@ -169,6 +171,22 @@ export class Vehicle {
 
   forward() {
     return this.heading.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+  }
+
+  hasContact(world: RAPIER.World) {
+    let contact = false;
+    for (let i = 0; i < this.body.numColliders(); i++) world.contactPairsWith(this.body.collider(i), () => { contact = true; });
+    return contact;
+  }
+
+  reset() {
+    const { x, z, yaw } = this.spawn;
+    this.body.setTranslation({ x, y: .61, z }, true);
+    this.body.setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, true);
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.steering = 0;
+    this.sync();
   }
 }
 

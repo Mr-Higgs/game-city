@@ -1,0 +1,133 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import * as THREE from 'three';
+import type { LaneGraph, Point } from './lanes';
+import { addCarColliders, carModel, type Vehicle } from './vehicle';
+
+type Patrol = { body: RAPIER.RigidBody; model: ReturnType<typeof carModel>; bar: THREE.Mesh; position: THREE.Vector3; heading: number; speed: number };
+const barGeometry = new THREE.BoxGeometry(1.05, .14, .24);
+const blue = new THREE.MeshLambertMaterial({ color: 0x5ac5ff, emissive: 0x138dff, emissiveIntensity: 1.8 });
+const red = new THREE.MeshLambertMaterial({ color: 0xff554f, emissive: 0xff0a18, emissiveIntensity: 1.4 });
+
+export class Police {
+  private readonly patrols: Patrol[] = [];
+  private readonly target = new THREE.Vector3();
+  private readonly rayOrigin = new THREE.Vector3();
+  private readonly rayDirection = new THREE.Vector3();
+  private elapsed = 0;
+  private cooldown = 0;
+  private readonly world: RAPIER.World;
+  private readonly scene: THREE.Scene;
+  private readonly graph: LaneGraph;
+
+  constructor(scene: THREE.Scene, world: RAPIER.World, graph: LaneGraph) {
+    this.scene = scene;
+    this.world = world;
+    this.graph = graph;
+  }
+
+  private clear(from: Point, to: Point, height: number, limit: number, exclude?: RAPIER.RigidBody) {
+    this.rayOrigin.set(from.x, height, from.z);
+    this.rayDirection.set(to.x - from.x, 0, to.z - from.z);
+    const length = this.rayDirection.length();
+    if (length > limit) return false;
+    if (length <= 2.5) return true;
+    this.rayDirection.multiplyScalar(1 / length);
+    return !this.world.castRay(new RAPIER.Ray(this.rayOrigin, this.rayDirection), length - 1.1, true,
+      RAPIER.QueryFilterFlags.ONLY_FIXED, undefined, undefined, exclude);
+  }
+
+  private spawn(focus: Point) {
+    const choices = this.graph.nodes.filter(node => {
+      const d = Math.hypot(node.x - focus.x, node.z - focus.z);
+      return d >= 39 && d < 104 && this.patrols.every(p => Math.hypot(node.x - p.position.x, node.z - p.position.z) > 31);
+    });
+    choices.sort((a, b) => {
+      const score = (p: Point) => Math.hypot(p.x - focus.x, p.z - focus.z) + (Math.min(Math.abs(p.x - focus.x), Math.abs(p.z - focus.z)) * 1.25);
+      return score(a) - score(b);
+    });
+    const at = choices[0];
+    if (!at) return;
+    const heading = Math.atan2(focus.x - at.x, focus.z - at.z);
+    const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(at.x, .57, at.z));
+    addCarColliders(this.world, body, 'wagon');
+    const model = carModel('wagon', 0xe3edf1);
+    const bar = new THREE.Mesh(barGeometry, blue);
+    bar.position.set(0, .95, -.25);
+    model.group.add(bar);
+    this.scene.add(model.group, model.shadow);
+    this.patrols.push({ body, model, bar, position: new THREE.Vector3(at.x, .57, at.z), heading, speed: 0 });
+  }
+
+  private remove() {
+    const patrol = this.patrols.pop()!;
+    this.world.removeRigidBody(patrol.body);
+    this.scene.remove(patrol.model.group, patrol.model.shadow);
+    patrol.model.shadow.geometry.dispose();
+    patrol.model.shadow.material.dispose();
+  }
+
+  step(dt: number, focus: Point, stars: number, car: Vehicle | null) {
+    const count = Math.min(stars, 5);
+    this.elapsed += dt;
+    this.cooldown -= dt;
+    if (this.patrols.length > count) this.remove();
+    if (this.patrols.length < count && this.cooldown <= 0) {
+      this.cooldown = 2.5;
+      this.spawn(focus);
+    }
+    for (const patrol of this.patrols) {
+      const { position } = patrol;
+      if (this.clear(position, focus, 1.1, 100, car?.body)) this.target.set(focus.x, .57, focus.z);
+      else {
+        let best = Infinity;
+        this.target.copy(position);
+        for (const node of this.graph.nodes) {
+          const here = Math.hypot(node.x - position.x, node.z - position.z);
+          if (here < 4 || here > 73) continue;
+          const score = Math.hypot(node.x - focus.x, node.z - focus.z) + here * .19;
+          if (score >= best || !this.clear(position, node, 1.1, 73)) continue;
+          best = score;
+          this.target.set(node.x, .57, node.z);
+        }
+      }
+      const dx = this.target.x - position.x;
+      const dz = this.target.z - position.z;
+      const desired = Math.atan2(dx, dz);
+      const error = Math.atan2(Math.sin(desired - patrol.heading), Math.cos(desired - patrol.heading));
+      patrol.heading += THREE.MathUtils.clamp(error, -dt * 2.9, dt * 2.9);
+      const distance = Math.hypot(position.x - focus.x, position.z - focus.z);
+      const limit = Math.hypot(dx, dz) < 1 ? 0 : distance < 6.4 ? 0 : distance < 14 ? 9 : 19 + stars * 1.55;
+      patrol.speed = THREE.MathUtils.damp(patrol.speed, limit * Math.max(.12, Math.cos(error)), 3.2, dt);
+      position.x += Math.sin(patrol.heading) * patrol.speed * dt;
+      position.z += Math.cos(patrol.heading) * patrol.speed * dt;
+      patrol.body.setNextKinematicTranslation(position);
+      patrol.body.setNextKinematicRotation({ x: 0, y: Math.sin(patrol.heading / 2), z: 0, w: Math.cos(patrol.heading / 2) });
+    }
+  }
+
+  detection(focus: Point) {
+    let seen = false;
+    let close = false;
+    for (const patrol of this.patrols) {
+      if (!this.clear(patrol.position, focus, 1.24, 46)) continue;
+      seen = true;
+      if (Math.hypot(patrol.position.x - focus.x, patrol.position.z - focus.z) < 9.5) close = true;
+    }
+    return { seen, close };
+  }
+
+  draw(dt: number) {
+    for (const { model, bar, position, heading, speed } of this.patrols) {
+      model.group.position.copy(position);
+      model.group.rotation.y = heading;
+      model.shadow.position.set(position.x, .024, position.z);
+      bar.material = Math.floor(this.elapsed * 6) % 2 ? blue : red;
+      for (const wheel of model.wheels) wheel.rotation.x += speed * dt * 3.1;
+    }
+  }
+
+  reset() {
+    while (this.patrols.length) this.remove();
+    this.cooldown = 0;
+  }
+}

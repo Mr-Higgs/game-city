@@ -21,7 +21,7 @@ canvas:active { cursor: grabbing; }
   background: linear-gradient(180deg, #14232f57, transparent 28%, transparent 75%, #17293176);
 }
 
-.masthead, .location, .help, .clock, .vehicle-info {
+.masthead, .location, .help, .clock, .vehicle-info, .heat {
   position: absolute;
   z-index: 1;
   pointer-events: none;
@@ -89,6 +89,15 @@ canvas:active { cursor: grabbing; }
   background: #142c39d9;
   font-variant-numeric: tabular-nums;
 }
+.heat { top: 86px; right: 32px; text-align: right; }
+.stars { color: #ffc78c; font-size: 23px; letter-spacing: .13em; }
+.heat-status { color: #fff5df; font-size: 10px; font-weight: 750; letter-spacing: .15em; text-transform: uppercase; }
+.busted {
+  position: absolute; inset: 0; z-index: 2; display: grid; place-content: center; text-align: center;
+  background: #16232bce; color: #ffc5a0; text-transform: uppercase; letter-spacing: .27em;
+}
+.busted strong { font: 400 clamp(64px, 12vw, 150px) Georgia, serif; letter-spacing: -.06em; text-transform: none; }
+.busted span { font-size: 12px; font-weight: 750; }
 kbd {
   display: inline-block;
   min-width: 23px;

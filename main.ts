@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { City } from './city';
 import { CITY_EDGE, COAST, districtAt, districts, streetAt } from './districts';
+import { Heat } from './heat';
 import { Lighting } from './lighting';
 import { Physics } from './physics';
 import { Player } from './player';
+import { Police } from './police';
 import { StreetLife } from './street-life';
 import { ChaseCamera, Vehicle, parked, type DriveInput } from './vehicle';
 import './style.css';
@@ -19,6 +21,10 @@ app.innerHTML = `
     <div class="zone"></div><div class="district"></div><div class="street"></div>
   </section>
   <div class="vehicle-info" hidden></div>
+  <section class="heat" aria-label="Wanted level">
+    <div class="stars"></div><div class="heat-status"></div>
+  </section>
+  <div class="busted" hidden><strong>Busted</strong><span>Returning to Glassreef Strand</span></div>
   <div class="help">
     <span><kbd>WASD</kbd> Move</span>
     <span class="on-foot"><kbd>Shift</kbd> Run</span>
@@ -50,10 +56,16 @@ async function start() {
   const chase = new ChaseCamera();
   const drive: DriveInput = { steer: 0, throttle: 0, handbrake: false };
   const streetLife = new StreetLife(scene, physics.world);
+  const heat = new Heat();
+  const police = new Police(scene, physics.world, streetLife.graph);
+  const previousVelocity = new THREE.Vector2();
   let activeCar: Vehicle | null = null;
+  let heatCar: Vehicle | null = null;
   const stepCars = () => {
+    const focus = activeCar?.position ?? player.position;
     for (const car of cars) car.step(car === activeCar ? drive : parked, physics.world.timestep);
-    streetLife.step(physics.world.timestep, activeCar?.position ?? player.position, cars);
+    streetLife.step(physics.world.timestep, focus, cars);
+    police.step(physics.world.timestep, focus, heat.respawn ? 0 : heat.stars, activeCar);
   };
   app.prepend(renderer.domElement);
 
@@ -66,6 +78,9 @@ async function start() {
   const driveHints = app.querySelectorAll<HTMLElement>('.in-car');
   const vehicleKey = app.querySelector<HTMLElement>('.vehicle-key')!;
   const vehicleInfo = app.querySelector<HTMLElement>('.vehicle-info')!;
+  const stars = app.querySelector<HTMLElement>('.stars')!;
+  const heatStatus = app.querySelector<HTMLElement>('.heat-status')!;
+  const busted = app.querySelector<HTMLElement>('.busted')!;
   const resize = () => {
     renderer.setSize(app.clientWidth, app.clientHeight);
     camera.aspect = app.clientWidth / app.clientHeight;
@@ -108,8 +123,35 @@ async function start() {
     vehicleKey.hidden = survey;
   }
 
+  function updateHeat(dt: number) {
+    const focus = activeCar?.position ?? player.position;
+    const detection = police.detection(focus);
+    const car = activeCar;
+    const speed = car?.speed ?? 0;
+    let impact = 0;
+    if (car) {
+      const v = car.body.linvel();
+      const change = Math.hypot(v.x - previousVelocity.x, v.z - previousVelocity.y);
+      if (heatCar === car && change > 3.3 && car.hasContact(physics.world)) impact = change;
+      previousVelocity.set(v.x, v.z);
+    }
+    heatCar = car;
+    const reckless = !!car && (speed > 17 || (speed > 10 && drive.handbrake && drive.steer !== 0));
+    if (heat.step(dt, speed, impact, reckless, detection.seen, detection.close)) {
+      activeCar = nearby = heatCar = null;
+      player.setOnFoot(new THREE.Vector3(424.9, .17, -119), .11);
+      police.reset();
+      for (const car of cars) car.reset();
+      updateMode();
+    }
+    const rating = '★'.repeat(heat.stars) + '☆'.repeat(5 - heat.stars);
+    if (stars.textContent !== rating) stars.textContent = rating;
+    if (heatStatus.textContent !== heat.status) heatStatus.textContent = heat.status;
+    busted.hidden = !heat.respawn;
+  }
+
   window.addEventListener('keydown', event => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || heat.respawn) return;
     if (event.code === 'Space') {
       event.preventDefault();
       if (!survey && !activeCar && !event.repeat) player.jump();
@@ -156,13 +198,14 @@ async function start() {
       camera.lookAt(anchor.x - 22, 15, anchor.z - 11);
     } else {
       physics.syncChunks(city.collisionChunks());
-      drive.steer = right;
-      drive.throttle = forward;
-      drive.handbrake = keys.has('Space');
+      drive.steer = heat.respawn ? 0 : right;
+      drive.throttle = heat.respawn ? 0 : forward;
+      drive.handbrake = !!heat.respawn || keys.has('Space');
       if (!activeCar) player.look((Number(keys.has('KeyE')) - Number(keys.has('KeyQ'))) * delta * 1.9, 0);
-      player.update(delta, activeCar ? 0 : right, activeCar ? 0 : forward, keys.has('ShiftLeft') || keys.has('ShiftRight'), stepCars);
+      player.update(delta, activeCar || heat.respawn ? 0 : right, activeCar || heat.respawn ? 0 : forward, keys.has('ShiftLeft') || keys.has('ShiftRight'), stepCars);
       for (const car of cars) car.sync();
       streetLife.draw(delta);
+      police.draw(delta);
       if (activeCar) chase.update(camera, activeCar, physics, delta);
       else {
         player.camera(camera);
@@ -176,6 +219,8 @@ async function start() {
           }
         }
       }
+      updateHeat(delta);
+      if (heat.respawn) keys.clear();
     }
     const sun = lighting.update(hour, camera);
     const focus = survey ? anchor : activeCar?.position ?? player.position;
