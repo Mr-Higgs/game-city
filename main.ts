@@ -191,6 +191,7 @@ async function start() {
   }));
   refreshBindings();
   const direction = new THREE.Vector2();
+  const mapForward = new THREE.Vector3();
   let survey = false;
   let nearby: Vehicle | null = null;
   let hour = 15.6;
@@ -389,7 +390,10 @@ async function start() {
     audio.update(!survey && !!activeCar, activeCar?.speed ?? 0, drive.throttle);
     const canStart = !survey && book.phase === 'offer' && distanceTo(focus, book.selected.start) <= 9;
     jobKey.hidden = !canStart;
-    wayfinding.update(book, focus, activeCar ? Math.PI + activeCar.yaw : player.yaw, (now - started) / 1000, canStart, survey ? [] : police.positions);
+    if (survey) camera.getWorldDirection(mapForward);
+    else if (activeCar) mapForward.copy(activeCar.forward());
+    else mapForward.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+    wayfinding.update(book, focus, mapForward, (now - started) / 1000, canStart, survey ? [] : police.positions);
     city.update(focus.x, focus.z, (now - started) / 1000, sun);
     const vehicleBinding = keyLabel(settings.keys.vehicle);
     const carLabel = activeCar

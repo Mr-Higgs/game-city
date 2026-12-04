@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { CHUNK, CITY_EDGE, chunkWindow, districtAt, streetAt, timeOfDay } from './districts.ts';
+import { CHUNK, CITY_EDGE, chunkWindow, districtAt, northUpBearing, streetAt, timeOfDay } from './districts.ts';
 
 test('the city map assigns four original districts and distinguishes the beach', () => {
   assert.equal(districtAt(400, -100), 'reef');
@@ -21,6 +21,14 @@ test('streaming follows the anchor and clips to the city boundary', () => {
   assert.ok(after.every(([x]) => x !== -2));
   assert.ok(after.some(([x]) => x === 3));
   assert.equal(chunkWindow(CITY_EDGE - 1, CITY_EDGE - 1).length, 9);
+});
+
+test('the north-up map points west for westbound movement and northwest for the survey view', () => {
+  assert.equal(northUpBearing(0, -1), 0);
+  assert.equal(northUpBearing(1, 0), Math.PI / 2);
+  assert.equal(northUpBearing(-1, 0), -Math.PI / 2);
+  assert.equal(northUpBearing(0, 1), Math.PI);
+  assert.equal(northUpBearing(-1, -1), -Math.PI / 4);
 });
 
 test('light cycles through noon, sunset, and night across midnight', () => {
