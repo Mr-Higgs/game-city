@@ -14,11 +14,13 @@ import {
   metalTextures,
   sandTextures,
   stopSignTexture,
+  streetTextures,
   stuccoTextures,
+  wallTextures,
   woodTextures,
 } from './textures.ts';
 
-type Shape = 'box' | 'trunk' | 'leaf' | 'round' | 'peak' | 'sign' | 'pool';
+type Shape = 'box' | 'trunk' | 'leaf' | 'round' | 'peak' | 'sign' | 'pool' | 'face' | 'cover' | 'tank';
 export type Surface =
   | 'solid'
   | 'glass'
@@ -33,7 +35,13 @@ export type Surface =
   | 'bark'
   | 'foliage'
   | 'stop'
-  | 'pool';
+  | 'pool'
+  | 'road'
+  | 'pavers'
+  | 'paint'
+  | 'iron'
+  | 'lobby'
+  | District;
 export type SolidBox = { x: number; y: number; z: number; w: number; h: number; d: number };
 type Stamp = { matrix: THREE.Matrix4; tint: number };
 type ChunkData = { group: THREE.Group; detail: THREE.Group; solids: SolidBox[] };
@@ -99,15 +107,18 @@ const shapes: Record<Shape, THREE.BufferGeometry> = {
   peak: new THREE.ConeGeometry(0.72, 1, 4),
   sign: new THREE.CircleGeometry(0.5, 8, Math.PI / 8),
   pool: new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+  face: new THREE.PlaneGeometry(),
+  cover: new THREE.CircleGeometry(.5, 16).rotateX(-Math.PI / 2),
+  tank: new THREE.CylinderGeometry(.5, .5, 1, 10),
 };
 
 const asphalt = 0x3b4146;
 const concrete = 0xc9c2b2;
 const sand = 0xebd3a4;
-const paint = 0xe9ddb8;
+const paint = 0xece2c9;
 const grass = 0x6f9162;
 
-const nonCastingSurfaces = new Set<Surface>(['asphalt', 'sand', 'grass', 'pool']);
+const nonCastingSurfaces = new Set<Surface>(['asphalt', 'sand', 'grass', 'pool', 'road', 'pavers', 'paint', 'iron']);
 
 function rng(x: number, z: number) {
   let n = (Math.imul(x, 374761393) ^ Math.imul(z, 668265263)) >>> 0;
@@ -158,6 +169,10 @@ class Stamps {
   solid(tint: number, x: number, y: number, z: number, w: number, h: number, d: number, surface: Surface = 'solid') {
     this.box(tint, x, y, z, w, h, d, false, surface);
     this.solids.push({ x, y, z, w, h, d });
+  }
+
+  flat(tint: number, x: number, y: number, z: number, w: number, d: number, surface: Surface, detail = false) {
+    this.add('pool', tint, x, y, z, w, 1, d, detail, 0, 0, surface);
   }
 
   finish(materials: Record<Surface, THREE.Material>): ChunkData {
@@ -232,11 +247,12 @@ function tree(s: Stamps, x: number, z: number, h: number) {
 }
 
 function streetlight(s: Stamps, x: number, z: number, side: number) {
-  s.box(0x465256, x, 2.9, z, 0.15, 5.8, 0.15, true, 'metal');
+  s.add('trunk', 0x626e71, x, 2.9, z, .20, 5.8, .20, true, 0, 0, 'metal');
   s.box(0x3a4549, x, 0.32, z, 0.28, 0.64, 0.28, true, 'metal');
   s.solids.push({ x, y: 2.9, z, w: 0.17, h: 5.8, d: 0.17 });
   s.box(0x465256, x + side * 0.63, 5.62, z, 1.4, 0.13, 0.15, true, 'metal');
-  s.box(0xffe0a8, x + side * 1.24, 5.52, z, 0.52, 0.1, 0.32, true, 'glow');
+  s.box(0x485356, x + side * 1.28, 5.63, z, .62, .17, .38, true, 'metal');
+  s.box(0xffe0a8, x + side * 1.28, 5.53, z, .51, .06, .29, true, 'glow');
   // Warm ground light pool visible at dusk/night (above road and promenade pavement)
   s.add('pool', 0xffcf88, x + side * 1.5, 0.12, z, 9.5, 1, 9.5, true, 0, 0, 'pool');
 }
@@ -250,21 +266,68 @@ function stopSign(s: Stamps, x: number, z: number, facing: number) {
 }
 
 function bench(s: Stamps, x: number, z: number) {
-  for (const dz of [-0.7, 0.7]) s.box(0x344349, x, 0.26, z + dz, 0.52, 0.45, 0.1, true, 'metal');
-  s.box(0x9a6443, x, 0.53, z, 0.73, 0.11, 1.8, true, 'wood');
-  s.box(0x9a6443, x + 0.31, 0.84, z, 0.1, 0.36, 1.8, true, 'wood');
+  for (const dz of [-.7, .7]) {
+    s.box(0x344349, x, .26, z + dz, .52, .45, .10, true, 'metal');
+    s.box(0x344349, x + .31, .70, z + dz, .09, .55, .09, true, 'metal');
+    s.box(0x344349, x + .08, .77, z + dz, .53, .06, .08, true, 'metal');
+  }
+  for (const dx of [-.25, -.08, .09, .26]) s.box(0xa37451, x + dx, .53, z, .15, .065, 1.8, true, 'wood');
+  for (const y of [.71, .84, .97]) s.box(0xa37451, x + .31, y, z, .065, .105, 1.8, true, 'wood');
   s.solids.push({ x, y: 0.36, z, w: 0.73, h: 0.72, d: 1.8 });
 }
 
+function hydrant(s: Stamps, x: number, z: number) {
+  s.add('trunk', 0x9d4939, x, .45, z, .43, .69, .43, true, 0, 0, 'metal');
+  s.add('tank', 0xad4b35, x, .72, z, .43, .20, .43, true, 0, 0, 'metal');
+  s.add('tank', 0x8d3b2c, x, .41, z, .26, .53, .26, true, 0, Math.PI / 2, 'metal');
+  s.add('tank', 0xb55a41, x, .16, z, .49, .12, .49, true, 0, 0, 'metal');
+}
+
+function rooftop(s: Stamps, district: District, x: number, z: number, w: number, d: number, h: number, trim: number, seed: number) {
+  for (const side of [-1, 1]) {
+    s.box(trim, x, h + .49, z + side * (d / 2 + .1), w + .58, .65, .24, false, 'concrete');
+    s.box(trim, x + side * (w / 2 + .1), h + .49, z, .24, .65, d, false, 'concrete');
+  }
+  const vx = x + w * .23, vz = z - d * .18;
+  s.box(0x666866, vx, h + .28, vz, 2.6, .26, 1.7, true, 'concrete');
+  s.box(0xaeb8b6, vx, h + .84, vz, 2.35, .88, 1.45, true, 'metal');
+  s.box(0x41484a, vx, h + .85, vz - .735, 1.76, .54, .025, true, 'metal');
+  for (let j = 0; j < 4; j++) s.box(0x858d8b, vx, h + .65 + j * .13, vz - .754, 1.75, .045, .025, true, 'metal');
+  s.add('cover', 0x686861, vx, h + 1.286, vz, 1.05, 1, 1.05, true, 0, 0, 'iron');
+  const tx = x - w * .27, tz = z + d * .29;
+  if (seed > .55 && district !== 'reef') {
+    for (const dx of [-.78, .78]) for (const dz of [-.78, .78]) {
+      s.box(0x555e61, tx + dx, h + .75, tz + dz, .16, 1.3, .16, true, 'metal');
+    }
+    s.add('tank', 0x867363, tx, h + 1.92, tz, 2.45, 1.65, 2.45, false, 0, 0, 'metal');
+    s.add('tank', 0x655c54, tx, h + 2.76, tz, 2.55, .17, 2.55, false, 0, 0, 'metal');
+  } else {
+    s.add('trunk', 0x939792, tx, h + 1.55, tz, .18, 2.7, .18, true, 0, 0, 'metal');
+    s.box(0x7b8588, tx, h + 2.36, tz, 1.33, .075, .075, true, 'metal');
+  }
+}
+
 function building(s: Stamps, district: District, x: number, z: number, w: number, d: number, h: number, tint: number, seed: number) {
-  const glassColor = district === 'prism' ? 0x628ea6 : 0x5c8492;
   const trim = district === 'prism' ? 0xb7c6c8 : 0xf4e3c8;
   const wallSurface: Surface = district === 'prism' ? 'facade' : district === 'ember' ? 'concrete' : 'solid';
   const trimSurface: Surface = district === 'prism' ? 'metal' : 'concrete';
 
   // Concrete foundation apron
   s.box(0x9a998e, x + 1.3, 0.087, z + 1, w + 2.4, 0.035, d + 2.8, false, 'concrete');
-  s.solid(tint, x, 0.09 + h / 2, z, w, h, d, wallSurface);
+  s.solids.push({ x, y: .09 + h / 2, z, w, h, d });
+  const groundFloor = district === 'prism' || district === 'reef' ? 3.2 : 0;
+  const wallY = .09 + (h + groundFloor) / 2;
+  const wallH = h - groundFloor;
+  const faces = [
+    [x, z + d / 2, w, 0], [x + w / 2, z, d, Math.PI / 2],
+    [x, z - d / 2, w, Math.PI], [x - w / 2, z, d, -Math.PI / 2],
+  ];
+  for (const [cx, cz, width, turn] of faces) {
+    s.add('face', tint, cx, wallY, cz, width, wallH, 1 + seed * 4, false, turn, 0, district);
+    if (groundFloor) {
+      s.add('face', trim, cx, .09 + groundFloor / 2, cz, width, groundFloor, 1 + seed * 4, false, turn, 0, 'lobby');
+    }
+  }
 
   // Subtle architectural base plinth
   s.box(0x8c8a82, x, 0.42, z, w + 0.16, 0.66, d + 0.16, false, 'concrete');
@@ -275,8 +338,7 @@ function building(s: Stamps, district: District, x: number, z: number, w: number
   } else {
     s.box(trim, x, h + 0.05, z, w + 0.72, 0.42, d + 0.72, false, trimSurface);
     s.box(tint, x - w * 0.12, h + 0.93, z + d * 0.1, w * 0.51, 1.54, d * 0.41, false, wallSurface);
-    // Rooftop HVAC unit detail
-    s.box(0x88949a, x + w * 0.2, h + 0.58, z - d * 0.18, w * 0.18, 0.85, d * 0.18, true, 'metal');
+    rooftop(s, district, x, z, w, d, h, trim, seed);
     if (district === 'prism' && h > 36) {
       s.box(0x6d848e, x - w * 0.12, h + 2.2, z + d * 0.1, w * 0.4, 1.3, d * 0.32, false, 'metal');
       if (seed > 0.65) {
@@ -286,34 +348,24 @@ function building(s: Stamps, district: District, x: number, z: number, w: number
     }
     if (district === 'reef') {
       const accent = seed > 0.5 ? 0xe4746a : 0x4da09a;
-      s.box(accent, x, h * 0.75, z, w + 0.28, 0.24, d + 0.28, false, 'metal');
+      s.box(accent, x, h - .48, z, w + .38, .47, d + .38, false, 'metal');
       s.solid(accent, x + w / 2 + 0.8, 2.8, z, 2, 0.28, d * 0.89, 'metal');
       s.solid(trim, x + w / 2 + 0.81, 2.63, z, 1.96, 0.12, d * 0.89, 'concrete');
-    }
-  }
-
-  const floors = Math.max(1, Math.floor((h - 1.3) / 3.35));
-  for (let floor = 0; floor < floors; floor++) {
-    const y = 2.07 + floor * 3.35;
-    const lit = (floor + Math.floor(seed * 9)) % 3 === 0;
-    const color = lit ? 0x8eb4c2 : glassColor;
-    const near = h < 13;
-    if (!near) {
-      // Reflective architectural curtain-wall bands on every floor
-      s.box(color, x, y, z, w + 0.14, 1.18, d * 0.86, floor % 2 === 1, 'glass');
-      s.box(color, x, y, z, w * 0.86, 1.18, d + 0.14, floor % 2 === 1, 'glass');
-    } else {
-      for (const side of [-1, 1]) {
-        for (const factor of [-0.27, 0, 0.27]) {
-          s.box(color, x + w * factor, y, z + side * (d / 2), w * 0.14, 1.15, 0.16, true, 'glass');
-          s.box(color, x + side * (w / 2), y, z + d * factor, 0.16, 1.15, d * 0.15, true, 'glass');
-        }
+      s.box(accent, x - w / 2 - .53, 3.09, z, 1.18, .25, d * .9, false, 'metal');
+      s.box(trim, x - w / 2 - .52, 2.92, z, 1.15, .09, d * .9, false, 'concrete');
+      for (const dx of [-1, 1]) for (const dz of [-1, 1]) {
+        s.box(trim, x + dx * (w / 2 - .22), .09 + h / 2, z + dz * (d / 2 - .22), .52, h, .52, false, 'concrete');
       }
     }
   }
-  // Glazed ground-floor lobby / doorway
-  s.box(0x476874, x + w / 2 + 0.07, 1.3, z, 0.16, 2.4, district === 'ember' ? 4 : 2.2, true, 'glass');
-  s.box(0x36444b, x + w / 2 + 0.05, 2.56, z, 0.24, 0.14, district === 'ember' ? 4.3 : 2.5, true, 'metal');
+
+  if (district === 'prism') {
+    s.box(trim, x, .1 + groundFloor, z, w + .30, .35, d + .30, false, 'metal');
+  } else if (district === 'ember' || district === 'lago') {
+    const door = district === 'ember' ? 4.15 : 1.25;
+    s.box(0x494d49, x + w / 2 + .035, 1.34, z, .12, 2.52, door, true, 'metal');
+    s.box(trim, x + w / 2 + .05, 2.62, z, .24, .18, door + .2, true, 'concrete');
+  }
 }
 
 function waterfront(s: Stamps, x: number, z: number, random: () => number) {
@@ -325,6 +377,7 @@ function waterfront(s: Stamps, x: number, z: number, random: () => number) {
   }
   s.box(sand, x + 44, -0.14, z + 32, 40, 0.24, 64, false, 'sand');
   s.box(0xdac6aa, x + 42.8, 0.019, z + 32, 6.1, 0.12, 64, false, 'concrete');
+  s.flat(0xe0cbb3, x + 42.8, .08, z + 32, 6.1, 64, 'pavers');
   s.box(0xb67f6b, x + 45.9, 0.038, z + 32, 0.32, 0.12, 64, false, 'concrete');
   for (const offset of [14, 36, 56]) {
     palm(s, x + 39, z + offset, 6.6 + random() * 2.1, random() * Math.PI);
@@ -339,6 +392,33 @@ function waterfront(s: Stamps, x: number, z: number, random: () => number) {
   }
 }
 
+function roadMarkings(s: Stamps, x: number, z: number, coast: boolean) {
+  const centerline = 0xe9af4f;
+  for (const offset of [25, 36, 47, 58]) {
+    s.flat(centerline, x + 6, .01, z + offset, .16, 5.8, 'paint');
+    if (!coast || offset <= 36) {
+      const end = coast ? Math.min(36, offset + 2.9) : offset + 2.9;
+      s.flat(centerline, x + (offset - 2.9 + end) / 2, .01, z + 6, end - offset + 2.9, .16, 'paint');
+    }
+  }
+  for (const side of [-1, 1]) {
+    s.flat(paint, x + 6 + side * 4.97, .009, z + 38, .13, 49, 'paint');
+    s.flat(paint, x + (coast ? 24 : 38), .009, z + 6 + side * 4.97, coast ? 23 : 49, .13, 'paint');
+  }
+  for (let i = 0; i < 8; i++) {
+    const offset = 1.48 + i * 1.29;
+    s.flat(paint, x + offset, .013, z + 14.1, .59, 2.65, 'paint');
+    s.flat(paint, x + 14.1, .013, z + offset, 2.65, .59, 'paint');
+    if (z > -CITY_EDGE) s.flat(paint, x + offset, .013, z - 2.1, .59, 2.65, 'paint');
+    if (x > -CITY_EDGE) s.flat(paint, x - 2.1, .013, z + offset, 2.65, .59, 'paint');
+  }
+  s.flat(paint, x + 9.08, .013, z + 17.2, 4.95, .32, 'paint');
+  s.flat(paint, x + 17.2, .013, z + 2.92, .32, 4.95, 'paint');
+  if (z > -CITY_EDGE) s.flat(paint, x + 2.92, .013, z - 5.2, 4.95, .32, 'paint');
+  if (x > -CITY_EDGE) s.flat(paint, x - 5.2, .013, z + 9.08, .32, 4.95, 'paint');
+  s.add('cover', 0x726e66, x + 8.1, .007, z + 33.5, .94, 1, .94, true, 0, 0, 'iron');
+}
+
 function gridTile(s: Stamps, x: number, z: number) {
   if (airportTile(x, z)) {
     airportScenery(s, x, z);
@@ -350,8 +430,9 @@ function gridTile(s: Stamps, x: number, z: number) {
   if (x >= 448) return;
   const coast = x === 384;
   const lot = coast ? 25 : 50;
-  s.box(asphalt, x + 6, -0.058, z + 38, 12, 0.12, 52, false, 'asphalt');
-  s.box(asphalt, x + (coast ? 18 : 32), -0.058, z + 6, coast ? 36 : TILE, 0.12, 12, false, 'asphalt');
+  s.flat(asphalt, x + 6, .002, z + 38, 12, 52, 'road');
+  s.flat(asphalt, x + (coast ? 18 : 32), .002, z + 6, coast ? 36 : TILE, 12, 'road');
+  roadMarkings(s, x, z, coast);
   const pad = padOnTile(x, z);
   if (pad) {
     s.box(coast ? sand : grass, x + 12 + lot / 2, 0.012, z + 38, lot, 0.04, 52, false, coast ? 'sand' : 'grass');
@@ -362,15 +443,13 @@ function gridTile(s: Stamps, x: number, z: number) {
   const ground = district === 'ember' ? 0x9c9b92 : district === 'reef' ? 0xd9c2a2 : grass;
   const groundSurface: Surface = district === 'ember' ? 'concrete' : district === 'reef' ? 'sand' : 'grass';
   s.box(ground, x + 15 + (lot - 6) / 2, 0.035, z + 38, lot - 6, 0.12, 46, false, groundSurface);
-  s.box(0xdad0bc, x + 12.17, 0.026, z + 38, 0.34, 0.14, 52, false, 'concrete');
-  s.box(0xdad0bc, x + 12 + lot / 2, 0.026, z + 12.18, lot, 0.14, 0.36, false, 'concrete');
-  for (const offset of [22, 37, 52]) {
-    s.box(paint, x + 6, 0.011, z + offset, 0.22, 0.018, 4.6, false, 'concrete');
-    if (!coast || offset === 22) s.box(paint, x + offset, 0.011, z + 6, 4.6, 0.018, 0.22, false, 'concrete');
-  }
-  for (let stripe = 0; stripe < 6; stripe++) {
-    s.box(0xf0e8d8, x + 1.9 + stripe * 1.62, 0.012, z + 12.8, 0.72, 0.016, 2.2, true, 'concrete');
-    s.box(0xf0e8d8, x + 12.8, 0.012, z + 1.9 + stripe * 1.62, 2.2, 0.016, 0.72, true, 'concrete');
+  for (const side of [0, 1]) {
+    const curb = 0xcac6b9;
+    const pavers = district === 'reef' ? 0xccb198 : 0xc6c2b9;
+    s.box(curb, x + 12.17 + side * (lot - .34), .047, z + 38, .34, .15, 52, false, 'concrete');
+    s.box(curb, x + 12 + lot / 2, .047, z + 12.17 + side * 51.66, lot - .68, .15, .34, false, 'concrete');
+    s.flat(pavers, x + 13.67 + side * (lot - 3.34), .093, z + 38, 2.66, 51.32, 'pavers');
+    s.flat(pavers, x + 12 + lot / 2, .093, z + 13.67 + side * 48.66, lot - 6, 2.66, 'pavers');
   }
   if (z > -CITY_EDGE) stopSign(s, x - 1.3, z - 3, Math.PI);
   if (x > -CITY_EDGE) stopSign(s, x - 3, z + 13.2, -Math.PI / 2);
@@ -378,6 +457,7 @@ function gridTile(s: Stamps, x: number, z: number) {
   if (!coast) stopSign(s, x + 15.6, z - 1.3, Math.PI / 2);
   streetlight(s, x + 13.16, z + 15, -1);
   streetlight(s, x + 13.16, z + 46, -1);
+  hydrant(s, x + 12.75, z + 19.2);
   const palette = districts[district].colors;
   const tint = () => palette[Math.floor(random() * palette.length)];
   if (district === 'prism') {
@@ -422,11 +502,111 @@ export type SkyState = {
   fogColor: THREE.Color;
 };
 
+function wallMaterial(style: District | 'lobby') {
+  const maps = wallTextures(style);
+  const material = new THREE.MeshStandardMaterial({
+    name: style,
+    map: maps?.map ?? null,
+    normalMap: maps?.normalMap ?? null,
+    roughnessMap: maps?.roughnessMap ?? null,
+    emissiveMap: maps?.emissiveMap ?? null,
+    emissive: 0xffead3,
+    emissiveIntensity: 0,
+    metalness: .38,
+    envMapIntensity: 1.2,
+    shadowSide: THREE.FrontSide,
+  });
+  material.onBeforeCompile = shader => {
+    shader.uniforms.baySize = { value: new THREE.Vector2(style === 'lobby' ? 3.2 : style === 'lago' ? 3.9 : 2.65, style === 'lobby' ? 3.2 : style === 'lago' ? 4.8 : 3.35) };
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 baySize;')
+      .replace('#include <uv_vertex>', `
+        #include <uv_vertex>
+        #ifdef USE_INSTANCING
+          vec2 meters = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
+          float phase = floor(length(instanceMatrix[2].xyz) * 7.0);
+          vec2 bays = max(vec2(1.0), floor(meters / baySize + 0.5));
+          vec2 atlas = 0.25 * (uv * bays + vec2(phase, floor(phase * 0.71)));
+          #ifdef USE_MAP
+            vMapUv = atlas;
+          #endif
+          #ifdef USE_NORMALMAP
+            vNormalMapUv = atlas;
+          #endif
+          #ifdef USE_ROUGHNESSMAP
+            vRoughnessMapUv = atlas;
+          #endif
+          #ifdef USE_EMISSIVEMAP
+            vEmissiveMapUv = atlas;
+          #endif
+        #endif
+      `);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <color_fragment>', '')
+      .replace('#include <roughnessmap_fragment>', `
+        #include <roughnessmap_fragment>
+        #if defined(USE_COLOR) && defined(USE_ROUGHNESSMAP)
+          diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, texelRoughness.b);
+        #elif defined(USE_COLOR)
+          diffuseColor.rgb *= vColor.rgb;
+        #endif
+      `)
+      .replace('#include <metalnessmap_fragment>', `
+        #include <metalnessmap_fragment>
+        #ifdef USE_ROUGHNESSMAP
+          metalnessFactor *= mix(0.08, 1.0, texelRoughness.r);
+        #endif
+      `);
+  };
+  return material;
+}
+
+function streetMaterial(kind: 'road' | 'pavers' | 'paint' | 'iron', period?: number) {
+  const maps = streetTextures(kind);
+  const material = new THREE.MeshStandardMaterial({
+    name: kind,
+    map: maps?.map ?? null,
+    normalMap: maps?.normalMap ?? null,
+    roughnessMap: maps?.roughnessMap ?? null,
+    metalness: kind === 'iron' ? .43 : .02,
+    normalScale: new THREE.Vector2(.7, .7),
+  });
+  if (period !== undefined) {
+    material.onBeforeCompile = shader => {
+      shader.uniforms.surfacePeriod = { value: period };
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float surfacePeriod;')
+        .replace('#include <uv_vertex>', `
+          #include <uv_vertex>
+          #ifdef USE_INSTANCING
+            vec3 p = (instanceMatrix * vec4(position, 1.0)).xyz;
+            vec2 surfaceUv = vec2(p.x, -p.z) / surfacePeriod;
+            #ifdef USE_MAP
+              vMapUv = surfaceUv;
+            #endif
+            #ifdef USE_NORMALMAP
+              vNormalMapUv = surfaceUv;
+            #endif
+            #ifdef USE_ROUGHNESSMAP
+              vRoughnessMapUv = surfaceUv;
+            #endif
+          #endif
+        `);
+    };
+  }
+  return material;
+}
+
 export class City {
   readonly group = new THREE.Group();
   private readonly chunks = new Map<string, ChunkData>();
   private readonly materials: Record<Surface, THREE.Material>;
   private readonly glassMat: THREE.MeshPhysicalMaterial;
+  private readonly wallMaterials = {
+    prism: wallMaterial('prism'),
+    reef: wallMaterial('reef'),
+    ember: wallMaterial('ember'),
+    lago: wallMaterial('lago'),
+    lobby: wallMaterial('lobby'),
+  };
   private readonly glowMat: THREE.MeshStandardMaterial;
   private readonly poolMat: THREE.MeshBasicMaterial;
   private readonly ocean: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
@@ -553,6 +733,11 @@ export class City {
       glass: this.glassMat,
       glow: this.glowMat,
       pool: this.poolMat,
+      ...this.wallMaterials,
+      road: streetMaterial('road', 9.8),
+      pavers: streetMaterial('pavers', 3.2),
+      paint: streetMaterial('paint', 2.8),
+      iron: streetMaterial('iron'),
     };
 
     const base = new THREE.Mesh(
@@ -677,6 +862,7 @@ export class City {
 
     const night = Math.max(0, 1 - sunlight * 1.45);
     this.glassMat.emissiveIntensity = night * 1.15;
+    for (const wall of Object.values(this.wallMaterials)) wall.emissiveIntensity = night * 1.38;
     this.glowMat.emissiveIntensity = 0.15 + night * 2.4;
     this.poolMat.opacity = night * 0.72;
 
