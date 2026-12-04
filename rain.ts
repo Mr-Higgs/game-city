@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { SceneMaterials } from './scene-materials';
 
 const maxDrops = 2100;
 
@@ -31,9 +32,11 @@ export class Rain {
       }
     `,
   });
-  private readonly lines = new THREE.LineSegments(this.geometry, this.material);
+  private readonly lines: THREE.LineSegments<THREE.BufferGeometry, THREE.Material>;
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, nodes?: SceneMaterials) {
+    this.lines = new THREE.LineSegments(this.geometry, nodes ? nodes.rain(this.material) : this.material);
+    if (nodes) this.material.dispose();
     const positions = new Float32Array(maxDrops * 6);
     const tails = new Float32Array(maxDrops * 2);
     let seed = 4849;
