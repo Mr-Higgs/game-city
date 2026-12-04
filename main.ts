@@ -155,7 +155,7 @@ async function start() {
     const focus = activeCar?.position ?? player.position;
     const detection = police.detection(focus);
     const car = activeCar;
-    const speed = car?.speed ?? 0;
+    const speed = car?.speed ?? player.movementSpeed;
     let impact = 0;
     if (car) {
       const v = car.body.linvel();
@@ -165,7 +165,7 @@ async function start() {
     }
     heatCar = car;
     const reckless = !!car && (speed > 17 || (speed > 10 && drive.handbrake && drive.steer !== 0));
-    if (heat.step(dt, speed, impact, reckless, detection.seen, detection.close)) {
+    if (heat.step(dt, speed, impact, reckless, detection.seen, detection.close, car !== null)) {
       activeCar = nearby = heatCar = null;
       player.setOnFoot(new THREE.Vector3(424.9, .17, -119), .11);
       police.reset();

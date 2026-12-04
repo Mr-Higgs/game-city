@@ -26,3 +26,15 @@ test('heat decays only after time out of sight and detention respawns the player
   assert.equal(respawns, 1);
   assert.equal(heat.stars, 0);
 });
+
+test('a nearby patrol can detain a walking player but not a sprinting player', () => {
+  const heat = new Heat();
+  heat.raise(8, 'Reported');
+  for (let i = 0; i < 10; i++) heat.step(.1, 4.55, 0, false, true, true, false);
+  assert.equal(heat.status, 'Being detained');
+  for (let i = 0; i < 40; i++) heat.step(.1, 8.8, 0, false, true, true, false);
+  assert.equal(heat.arrest, 0);
+  assert.equal(heat.respawn, 0);
+  for (let i = 0; i < 30; i++) heat.step(.1, 4.55, 0, false, true, true, false);
+  assert.equal(heat.status, 'Busted');
+});

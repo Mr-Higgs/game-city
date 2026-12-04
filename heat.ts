@@ -15,7 +15,7 @@ export class Heat {
     this.reason = reason;
   }
 
-  step(dt: number, speed: number, impact: number, reckless: boolean, seen: boolean, close: boolean) {
+  step(dt: number, speed: number, impact: number, reckless: boolean, seen: boolean, close: boolean, driving = true) {
     if (this.respawn > 0) {
       this.respawn = Math.max(0, this.respawn - dt);
       if (this.respawn === 0) {
@@ -36,7 +36,7 @@ export class Heat {
       this.unseen += dt;
       if (this.unseen > 6) this.points = Math.max(0, this.points - dt * (this.unseen > 14 ? 9 : 5));
     }
-    if (this.points && close && speed < 3.4) this.arrest += dt;
+    if (this.points && close && speed < (driving ? 3.4 : 6)) this.arrest += dt;
     else this.arrest = Math.max(0, this.arrest - dt * 2);
     if (this.arrest > 2.7) this.respawn = 2.35;
     return false;

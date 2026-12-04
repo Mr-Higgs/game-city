@@ -97,6 +97,8 @@ export class Player {
   private vx = 0;
   private vz = 0;
 
+  get movementSpeed() { return this.speed; }
+
   constructor(physics: Physics, scene: THREE.Scene) {
     this.physics = physics;
     this.shadow.rotation.x = -Math.PI / 2;
@@ -118,6 +120,7 @@ export class Player {
     this.physics.setOnFoot(position);
     this.avatar.group.visible = this.shadow.visible = position !== null;
     this.vx = this.vz = 0;
+    this.speed = 0;
     if (position) {
       this.yaw = this.facing = yaw;
       this.readPosition();
