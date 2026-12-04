@@ -1,10 +1,13 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { Color, InstancedMesh, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three';
+import RenderObject from 'three/src/renderers/common/RenderObject.js';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { City } from './city.ts';
 import { Lighting } from './lighting.ts';
 import { NodeCascadeShadows, nodeSceneMaterials } from './node-scene.ts';
 import { releaseDisposedInstances } from './node-render-resources.ts';
+import { SharedBatchGeometry, nodeCityBatching } from './node-instance-batches.ts';
 import { Rain } from './rain.ts';
 import { Weather } from './weather.ts';
 
@@ -36,6 +39,38 @@ test('disposing a streamed batch releases all its node render passes without dis
   city.update(420, -400, 0, 1);
   assert.equal(released, 3);
   assert.equal(materialDisposals, 0);
+});
+
+test('native WebGPU city batches share a shader key but own their transforms and render resources', () => {
+  const batching = nodeCityBatching({ library: { fromMaterial: material =>
+    material.isNodeMaterial ? material : Object.assign(new MeshStandardNodeMaterial(), { name: material.name }),
+  } });
+  const city = new City(nodeSceneMaterials, batching);
+  city.update(3, 3, 0, 1);
+  const road = key => city.collisionChunks().get(key).group.children.find(mesh => mesh.material?.name === 'road');
+  const a = road('0,0'), b = road('1,0');
+  assert.ok(a.geometry instanceof SharedBatchGeometry);
+  assert.equal(a.material, b.material);
+  const keyFor = object => RenderObject.prototype.getMaterialCacheKey.call({
+    material: object.material, object, geometry: object.geometry, renderer: { library: {} },
+    context: { id: 1 }, clippingContextCacheKey: '', getGeometryCacheKey: RenderObject.prototype.getGeometryCacheKey,
+  });
+  assert.equal(keyFor(a), keyFor(b));
+  const translation = mesh => mesh.geometry.getAttribute('batchMatrix3');
+  assert.notEqual(translation(a).data.array, translation(b).data.array);
+  assert.notEqual(translation(a).getX(0), translation(b).getX(0));
+  assert.equal(a.geometry.instanceCount, translation(a).count);
+  assert.ok(a.geometry.boundingSphere.containsPoint(new Vector3(translation(a).getX(0),
+    translation(a).getY(0), translation(a).getZ(0))));
+  let released = 0;
+  const cache = { createRenderObject(object) {
+    return { object, onDispose: () => released++, dispose() { this.onDispose(); } };
+  } };
+  releaseDisposedInstances({ _objects: cache });
+  cache.createRenderObject(a);
+  cache.createRenderObject(b);
+  city.update(-380, -380, 0, 1);
+  assert.equal(released, 2);
 });
 
 test('Prism wall and lobby bays are instanced on all four sides of the original building collider', () => {
