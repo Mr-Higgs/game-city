@@ -135,6 +135,15 @@ body { margin: 0; overflow: hidden; }
 .settings-panel > label, .binding-row, .settings-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .settings-panel > label { padding: 5px 0; }
 .settings-note { margin: 0 0 10px; color: #eee4d3; font-size: 12px; }
+.graphics-effects { margin: 0 0 8px; font-size: 13px; }
+.graphics-effects summary { cursor: pointer; padding: 5px 0; }
+.graphics-effects label { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 3px 0; }
+.graphics-meter {
+  position: absolute; z-index: 4; left: 32px; top: 126px; padding: 9px 12px;
+  max-width: calc(100% - 64px);
+  background: #13232eee; color: #fff5df; border-radius: 5px; pointer-events: none;
+  white-space: pre-wrap; font: 12px/1.5 ui-monospace, monospace; text-align: left;
+}
 .bindings-title { border-top: 1px solid #fff2d263; padding-top: 10px; margin: 14px 0 4px; font-size: 14px; }
 .bindings {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(178px, 1fr)); gap: 6px 15px;
@@ -203,6 +212,26 @@ kbd {
   .clock, .job, .heat { right: 15px; }
   .masthead, .clock { top: 16px; }
   .lower-hud { inset: auto 15px 16px; }
+}
+
+@media (max-width: 760px), (max-height: 480px) {
+  body:has(> .graphics-meter:not([hidden])) {
+    display: flex; flex-direction: column;
+    height: 100vh; height: 100dvh;
+  }
+  body:has(> .graphics-meter:not([hidden])) #app {
+    flex: 1; min-height: 0; overflow: hidden;
+  }
+  .graphics-meter {
+    position: static; order: -1; flex: none;
+    max-width: none; border-radius: 0;
+    padding: 3px 10px; font-size: 10px; line-height: 1.15;
+  }
+}
+
+@media (max-height: 320px) {
+  body:has(> .graphics-meter:not([hidden])) .help { display: none; }
+  body:has(> .graphics-meter:not([hidden])) .minimap { width: clamp(38px, 20vh, 64px); }
 }
 
 @media (max-height: 480px) {

@@ -1,9 +1,6 @@
 import * as THREE from 'three';
+import { CascadeShadows } from './cascade-shadows';
 import { timeOfDay } from './districts';
-
-const SHADOW_SIZE = 2048;
-const SHADOW_EXTENT = 95;
-const SHADOW_TEXEL = (SHADOW_EXTENT * 2) / SHADOW_SIZE;
 
 function buildEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -50,7 +47,10 @@ export class Lighting {
   readonly horizon = new THREE.Color(0x9bcce0);
   readonly zenith = new THREE.Color(0x276ea8);
 
-  private readonly light = new THREE.DirectionalLight(0xfff1dc, 2.2);
+  private readonly shadows: CascadeShadows;
+  private readonly lightDirection = new THREE.Vector3();
+  private readonly lightColor = new THREE.Color();
+  private lightIntensity = 1;
   private readonly fill = new THREE.HemisphereLight(0xcbe6ff, 0x7c7060, 1.0);
   private readonly bounce = new THREE.DirectionalLight(0x8bb8d8, 0.35);
   private readonly day = new THREE.Color(0x9ecde0);
@@ -178,21 +178,11 @@ export class Lighting {
     }),
   );
 
-  constructor(scene: THREE.Scene, renderer?: THREE.WebGLRenderer) {
+  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer?: THREE.WebGLRenderer) {
     this.scene = scene;
+    this.shadows = new CascadeShadows(scene, camera);
     scene.fog = this.fog;
     this.sky.renderOrder = -1;
-
-    this.light.castShadow = true;
-    this.light.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
-    this.light.shadow.camera.near = 10;
-    this.light.shadow.camera.far = 360;
-    this.light.shadow.camera.left = -SHADOW_EXTENT;
-    this.light.shadow.camera.right = SHADOW_EXTENT;
-    this.light.shadow.camera.top = SHADOW_EXTENT;
-    this.light.shadow.camera.bottom = -SHADOW_EXTENT;
-    this.light.shadow.bias = -0.0004;
-    this.light.shadow.normalBias = 0.04;
 
     this.bounce.position.set(60, 35, -80);
 
@@ -201,14 +191,14 @@ export class Lighting {
       scene.environmentIntensity = 0.75;
     }
 
-    scene.add(this.sky, this.fill, this.light, this.light.target, this.bounce);
+    scene.add(this.sky, this.fill, this.bounce);
   }
 
-  setShadows(enabled: boolean) {
-    this.light.castShadow = enabled;
+  setShadows(cascades: number, shadowSize: number) {
+    this.shadows.configure(cascades, shadowSize);
   }
 
-  update(hour: number, camera: THREE.Camera, focus?: THREE.Vector3, seconds = 0) {
+  update(hour: number, camera: THREE.Camera, seconds: number) {
     const { phase, sunlight, twilight } = timeOfDay(hour);
     const brightness = Math.sqrt(sunlight);
 
@@ -229,24 +219,16 @@ export class Lighting {
     this.sunDirection.set(-Math.cos(angle) * 0.88, Math.max(0.11, rawY), 0.52).normalize();
     uniforms.sunDir.value.set(-Math.cos(angle) * 0.88, rawY, 0.52).normalize();
 
-    this.sunColor.setHex(0xfff5e4).lerp(this.dusk, twilight * 0.75);
+    this.sunColor.setHex(0xfff6ec).lerp(this.dusk, 0.78 * (1 - THREE.MathUtils.smoothstep(rawY, 0, .58)));
     uniforms.sunColor.value.copy(this.sunColor);
 
-    // Keep shadow frustum anchored on focus, snapped to texel grid to prevent shadow swimming
-    const fx = focus ? Math.round(focus.x / SHADOW_TEXEL) * SHADOW_TEXEL : 0;
-    const fz = focus ? Math.round(focus.z / SHADOW_TEXEL) * SHADOW_TEXEL : 0;
-    this.light.target.position.set(fx, 0, fz);
-    this.light.target.updateMatrixWorld();
-    this.light.position.set(
-      fx + this.sunDirection.x * 160,
-      this.sunDirection.y * 160,
-      fz + this.sunDirection.z * 160,
-    );
-
-    // Light intensities calibrated for ACES Filmic tone mapping
-    this.light.intensity = 0.22 + brightness * 2.55;
-    this.light.color.copy(this.sunColor);
-    if (sunlight < 0.05) this.light.color.setHex(0x7fa2d8); // cool moonlight at night
+    this.lightDirection.copy(this.sunDirection);
+    this.lightColor.copy(this.sunColor);
+    if (rawY < 0) {
+      this.lightDirection.set(Math.cos(angle) * .88, Math.max(.28, -rawY), -.52).normalize();
+      this.lightColor.setHex(0x7fa2d8);
+    }
+    this.lightIntensity = 0.22 + brightness * 2.55;
 
     this.fill.intensity = 0.42 + brightness * 0.78;
     this.fill.color.setHex(0x5274ad).lerp(this.dayFill, brightness);
@@ -256,6 +238,10 @@ export class Lighting {
     this.scene.environmentIntensity = 0.2 + brightness * 0.65 + twilight * 0.12;
 
     return sunlight;
+  }
+
+  drawShadows(prepareMaterial: (material: THREE.Material) => void) {
+    this.shadows.update(this.lightDirection, this.lightColor, this.lightIntensity, prepareMaterial);
   }
 
   get fogColor() {

@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { Settings } from './settings.ts';
+import { qualityLevels, Settings } from './settings.ts';
+import { gradeAt } from './render-look.ts';
 
 test('rebinds by swapping conflicting actions and reserves menu navigation keys', () => {
   const settings = new Settings();
@@ -38,4 +39,33 @@ test('reset restores only default bindings, including both sides of a swap', () 
   assert.equal(settings.actionForKey('ArrowUp'), undefined);
   assert.equal(settings.quality, 'performance');
   assert.equal(settings.audio, false);
+});
+
+test('graphics presets default to High and migrate the legacy names', () => {
+  const settings = new Settings();
+  assert.equal(settings.quality, 'high');
+  for (const [saved, expected] of [['performance', 'low'], ['balanced', 'medium'], ['high', 'high']]) {
+    settings.restore(JSON.stringify({ quality: saved }));
+    assert.equal(settings.quality, expected);
+  }
+  assert.deepEqual(Object.values(qualityLevels).map(({ cascades, shadowSize, npcCap, textureCap }) =>
+    [cascades, shadowSize, npcCap, textureCap]), [[1, 1024, 30, 512], [2, 2048, 60, 1024], [3, 2048, 100, 2048], [3, 4096, 150, 2048]]);
+});
+
+test('effect options restore safely and selecting a preset resets overrides', () => {
+  const settings = new Settings();
+  settings.restore('{"quality":"ultra","effects":{"ao":"off","fog":"high","grain":false,"unknown":"low"}}');
+  assert.deepEqual(settings.effects, { ao: 'off', fog: 'high' });
+  assert.equal(settings.effect('ao'), 'off');
+  assert.equal(settings.effect('reflections'), 'high');
+  settings.selectQuality('medium');
+  assert.deepEqual(settings.effects, {});
+  assert.equal(settings.effect('ao'), 'low');
+  assert.equal(settings.effect('reflections'), 'off');
+});
+
+test('grading blends through dawn, noon, golden hour and back into night', () => {
+  assert.deepEqual([6, 12, 18, 22].map(hour => gradeAt(hour).to), [1, 2, 3, 0]);
+  assert.deepEqual(gradeAt(9), { from: 1, to: 2, mix: .5 });
+  assert.deepEqual(gradeAt(24), gradeAt(0));
 });
