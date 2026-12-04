@@ -64,7 +64,7 @@ export class Wayfinding {
     return canvas;
   }
 
-  update(book: MissionBook, position: Point, heading: number, seconds: number, canStart: boolean) {
+  update(book: MissionBook, position: Point, heading: number, seconds: number, canStart: boolean, patrols: readonly Point[]) {
     const target = book.target;
     this.marker.visible = !!target;
     if (target) {
@@ -97,6 +97,15 @@ export class Wayfinding {
       ctx.setLineDash([]);
       ctx.fillStyle = '#ffcc79';
       ctx.beginPath(); ctx.moveTo(x - 5, y); ctx.lineTo(x, y - 5); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 5); ctx.fill();
+    }
+    ctx.fillStyle = '#ff685e';
+    ctx.strokeStyle = '#35272d';
+    ctx.lineWidth = 1.5;
+    for (const patrol of patrols) {
+      const x = middle + (patrol.x - position.x) * zoom;
+      const y = middle + (patrol.z - position.z) * zoom;
+      if (x < 5 || x > mapSize - 5 || y < 5 || y > mapSize - 28) continue;
+      ctx.beginPath(); ctx.arc(x, y, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
     ctx.save();
     ctx.translate(middle, middle);

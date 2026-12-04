@@ -25,6 +25,8 @@ export class Police {
     this.graph = graph;
   }
 
+  get positions(): readonly Point[] { return this.patrols.map(patrol => patrol.position); }
+
   private clear(from: Point, to: Point, height: number, limit: number, exclude?: RAPIER.RigidBody) {
     this.rayOrigin.set(from.x, height, from.z);
     this.rayDirection.set(to.x - from.x, 0, to.z - from.z);
