@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { airport, airportTile, helipads } from './aviation-sites';
 import { pier } from './boat';
 import { CITY_EDGE, COAST, TILE, districtAt, districts, northUpBearing } from './districts';
 import type { Point } from './lanes';
@@ -46,6 +47,14 @@ export class Wayfinding {
     for (let x = -CITY_EDGE; x < CITY_EDGE; x += TILE) for (let z = -CITY_EDGE; z < CITY_EDGE; z += TILE) {
       const u = x + CITY_EDGE;
       const v = z + CITY_EDGE;
+      if (airportTile(x, z)) {
+        ctx.fillStyle = '#6d826e';
+        ctx.fillRect(u, v, TILE, TILE);
+        ctx.fillStyle = '#41606a';
+        ctx.fillRect(u, v, TILE, 12);
+        if (x === airport.x) ctx.fillRect(u, v, 12, TILE);
+        continue;
+      }
       if (x >= 448) {
         ctx.fillStyle = '#a58f71';
         ctx.fillRect(u, v, COAST + 14 - x, TILE);
@@ -66,6 +75,20 @@ export class Wayfinding {
     }
     ctx.fillStyle = '#f5d2a2';
     ctx.fillRect(pier.start + CITY_EDGE, pier.z + CITY_EDGE - pier.halfWidth, pier.end - pier.start, pier.halfWidth * 2);
+    const runway = airport.runway;
+    ctx.fillStyle = '#34434c';
+    ctx.fillRect(runway.x + CITY_EDGE, runway.z + CITY_EDGE - runway.d / 2, runway.w, runway.d);
+    ctx.fillStyle = '#f9edcf';
+    ctx.font = 'bold 12px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText(airport.name, runway.x + CITY_EDGE + runway.w / 2, runway.z + CITY_EDGE + 4);
+    for (const pad of helipads) {
+      const x = pad.x + CITY_EDGE, z = pad.z + CITY_EDGE;
+      ctx.fillStyle = '#34434c';
+      ctx.fillRect(x - 9, z - 9, 18, 18);
+      ctx.fillStyle = '#f9edcf';
+      ctx.fillText('H', x, z + 4);
+    }
     return canvas;
   }
 

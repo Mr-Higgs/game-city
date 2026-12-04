@@ -19,7 +19,10 @@ Choose **Play** to start. Settings are available from the title screen or pause 
 | **WASD** | Walk; in a car or boat, accelerate, brake/reverse and steer; move through the aerial survey |
 | **Shift** | Run |
 | **Space** | Jump on foot, handbrake in a car, brake in a boat |
-| **F** | Enter a nearby vehicle, or exit once moving slowly (at the pier for the boat) |
+| **F** | Enter a nearby vehicle; slow the car, return the boat to the pier, or land the helicopter to exit |
+| **W / S** | In a helicopter, pitch forward / back |
+| **A / D** | In a helicopter, turn left / right |
+| **Space / Shift** | In a helicopter, climb / descend; release to hover |
 | **M** | Open the jobs board |
 | **J** | Accept the selected job at its world marker |
 | **Mouse drag** or **Q / E** | Orbit the camera |
@@ -47,6 +50,8 @@ Run the deterministic map and movement checks with `npm test` (Node 22+).
 `vehicle.ts` defines the Quay Flash coupe, Saltline Wagon, and Kite Compact. Add a model spec to `carTypes` for its shape, mass, power, speed and grip; then spawn it alongside the other playable cars in `main.ts`. The chassis and tire forces are simulated by Rapier. The handbrake locks the rear wheels and reduces rear grip so the car can slide through a turn.
 
 `boat.ts` defines the Sunwake Pier and the Sunwake Skiff. The skiff floats at the ocean surface, drifts as it turns, and stays clear of both the beach and pier.
+
+Look for the **H** on the minimap to find a Sunwake Scout helicopter. The closest pad to the starting point is at Glassreef Landing, just inland from the Tidewalk. Sunwake Airfield is on the north edge of the city. `aviation-sites.ts` defines the pad locations and airfield footprint; `helicopter.ts` handles flight and landing.
 
 ## Street life
 
