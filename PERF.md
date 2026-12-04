@@ -1,5 +1,17 @@
 # Dade City performance report
 
+## Reproduce the 30-second people-pass drive
+
+Build and serve the production bundle with `npm run build && npm run preview`. With the NVIDIA driver active, launch an isolated Chrome instance:
+
+```sh
+google-chrome --headless=new --remote-debugging-port=9222 \
+  --user-data-dir="$(mktemp -d)" --use-angle=vulkan \
+  --enable-features=Vulkan --ignore-gpu-blocklist about:blank
+```
+
+Run `node drive-benchmark.mjs http://127.0.0.1:4173/ http://127.0.0.1:9222` from a Node 22+ shell. The script uses the starting Quay Flash, Balanced graphics, and a 1920×1080 drawing buffer. It fails if WebGL does not report a Tesla T4 or if the run lacks driving coverage. Check Chrome's GPU-process memory with `nvidia-smi` during the run. The output includes raw frame intervals, average FPS, and 1% low FPS (the reciprocal of the mean of the slowest 1% of frame intervals). Timings include traffic, turns and recovery from stops, not just periods at speed.
+
 ## Two-minute driving benchmark
 
 - **Build:** `857c25c` production Vite output, served locally as static files.

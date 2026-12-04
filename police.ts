@@ -1,11 +1,15 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
+import { Avatar } from './avatar';
 import { patrolPursuitSpeed } from './heat';
 import type { LaneGraph, Point } from './lanes';
 import { addCarColliders, carModel, type Vehicle } from './vehicle';
 import { roundGeometry, VehicleParts } from './vehicle-geometry.ts';
 
-type Patrol = { body: RAPIER.RigidBody; model: ReturnType<typeof carModel>; lenses: THREE.Mesh[]; position: THREE.Vector3; heading: number; speed: number };
+type Patrol = {
+  body: RAPIER.RigidBody; model: ReturnType<typeof carModel>; lenses: THREE.Mesh[]; position: THREE.Vector3;
+  heading: number; speed: number; officer: Avatar; dismount: number;
+};
 const blue = new THREE.MeshStandardMaterial({ color: 0x5ac5ff, emissive: 0x138dff, emissiveIntensity: 2.6, roughness: 0.15, metalness: 0.1 });
 const red = new THREE.MeshStandardMaterial({ color: 0xff554f, emissive: 0xff1822, emissiveIntensity: 2.4, roughness: 0.15, metalness: 0.1 });
 const blueOff = new THREE.MeshStandardMaterial({ color: 0x224a68, roughness: .24 });
@@ -32,6 +36,7 @@ export class Police {
   private readonly target = new THREE.Vector3();
   private readonly rayOrigin = new THREE.Vector3();
   private readonly rayDirection = new THREE.Vector3();
+  private readonly officerPosition = new THREE.Vector3();
   private elapsed = 0;
   private cooldown = 0;
   private lastKnown: Point | null = null;
@@ -76,14 +81,17 @@ export class Police {
     const model = carModel('wagon', 0xe3edf1, true);
     const { base, lenses } = lightbar();
     model.group.add(...base, ...lenses);
-    this.scene.add(model.group, model.shadow);
-    this.patrols.push({ body, model, lenses, position: new THREE.Vector3(at.x, .57, at.z), heading, speed: 0 });
+    const officer = new Avatar(heading + Math.PI, 'officer', at.id);
+    officer.group.visible = false;
+    this.scene.add(model.group, model.shadow, officer.group);
+    this.patrols.push({ body, model, lenses, position: new THREE.Vector3(at.x, .57, at.z), heading, speed: 0, officer, dismount: 0 });
   }
 
   private remove() {
     const patrol = this.patrols.pop()!;
     this.world.removeRigidBody(patrol.body);
-    this.scene.remove(patrol.model.group, patrol.model.shadow);
+    this.scene.remove(patrol.model.group, patrol.model.shadow, patrol.officer.group);
+    patrol.officer.dispose();
     patrol.model.shadow.geometry.dispose();
     patrol.model.shadow.material.dispose();
   }
@@ -145,8 +153,9 @@ export class Police {
     return { seen, close };
   }
 
-  draw(dt: number) {
-    for (const { model, lenses, position, heading, speed } of this.patrols) {
+  draw(dt: number, eye: THREE.Vector3, focus: Point) {
+    for (const patrol of this.patrols) {
+      const { model, lenses, position, heading, speed, officer, body } = patrol;
       model.group.position.copy(position);
       model.group.rotation.y = heading;
       model.shadow.position.set(position.x, .024, position.z);
@@ -154,6 +163,27 @@ export class Police {
       lenses[0].material = pulse === 0 || pulse === 2 ? red : redOff;
       lenses[1].material = pulse === 4 || pulse === 6 ? blue : blueOff;
       for (const wheel of model.wheels) wheel.rotation.x += speed * dt * 3.1;
+      const dx = focus.x - position.x, dz = focus.z - position.z;
+      const stoppedNearby = speed < (patrol.dismount > 0 ? 1.25 : .55) && dx * dx + dz * dz < 12 ** 2;
+      patrol.dismount = THREE.MathUtils.clamp(patrol.dismount + dt * (stoppedNearby ? 2.3 : -3.6), 0, 1);
+      const progress = patrol.dismount;
+      officer.group.visible = progress > 0;
+      if (progress === 0) continue;
+      const side = -(.89 + progress * .57);
+      this.officerPosition.set(
+        position.x + Math.cos(heading) * side + Math.sin(heading) * .4,
+        .06,
+        position.z - Math.sin(heading) * side + Math.cos(heading) * .4,
+      );
+      const ground = this.world.castRay(new RAPIER.Ray({ ...this.officerPosition, y: .38 }, { x: 0, y: -1, z: 0 }), .54,
+        true, RAPIER.QueryFilterFlags.ONLY_FIXED, undefined, undefined, body);
+      if (ground && ground.timeOfImpact > .02) this.officerPosition.y = .38 - ground.timeOfImpact;
+      officer.setDetailDistance(this.officerPosition.distanceToSquared(eye));
+      const leaving = heading + Math.PI / 2, returning = heading - Math.PI / 2;
+      const facing = progress > .86
+        ? Math.atan2(this.officerPosition.x - focus.x, this.officerPosition.z - focus.z)
+        : stoppedNearby ? leaving : returning;
+      officer.pose(this.officerPosition, facing, progress < 1 ? 1.6 : 0, true, dt);
     }
   }
 
