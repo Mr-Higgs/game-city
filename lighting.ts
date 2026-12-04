@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { CascadeShadows } from './cascade-shadows';
-import { timeOfDay } from './districts';
-import type { Weather } from './weather';
+import { CascadeShadows } from './cascade-shadows.ts';
+import { timeOfDay } from './districts.ts';
+import type { SceneLighting, SceneShadows } from './scene-materials.ts';
+import type { Weather } from './weather.ts';
 
 function buildEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -48,7 +49,7 @@ export class Lighting {
   readonly horizon = new THREE.Color(0x9bcce0);
   readonly zenith = new THREE.Color(0x276ea8);
 
-  private readonly shadows: CascadeShadows;
+  private readonly shadows: SceneShadows;
   private readonly lightDirection = new THREE.Vector3();
   private readonly lightColor = new THREE.Color();
   private lightIntensity = 1;
@@ -68,7 +69,7 @@ export class Lighting {
   private readonly fogBank = new THREE.Color(0x66778a);
   private readonly fog = new THREE.Fog(0x9ecde0, 128, 490);
   private readonly scene: THREE.Scene;
-  private readonly sky = new THREE.Mesh(
+  private readonly sky: THREE.Mesh<THREE.SphereGeometry, THREE.Material> = new THREE.Mesh(
     new THREE.SphereGeometry(960, 40, 24),
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
@@ -187,17 +188,24 @@ export class Lighting {
         }`,
     }),
   );
+  private readonly skyUniforms = (this.sky.material as THREE.ShaderMaterial).uniforms;
 
-  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer?: THREE.WebGLRenderer) {
+  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, renderer?: THREE.WebGLRenderer, nodes?: SceneLighting) {
     this.scene = scene;
-    this.shadows = new CascadeShadows(scene, camera);
+    this.shadows = nodes?.shadows ?? new CascadeShadows(scene, camera);
+    if (nodes) {
+      const legacy = this.sky.material as THREE.ShaderMaterial;
+      this.sky.material = nodes.materials.sky(legacy);
+      legacy.dispose();
+    }
     scene.fog = this.fog;
     this.sky.renderOrder = -1;
 
     this.bounce.position.set(60, 35, -80);
 
-    if (renderer) {
-      scene.environment = buildEnvironment(renderer);
+    const environment = nodes ? nodes.environment() : renderer && buildEnvironment(renderer);
+    if (environment) {
+      scene.environment = environment;
       scene.environmentIntensity = 0.75;
     }
 
@@ -226,7 +234,7 @@ export class Lighting {
     this.fog.far = Math.max(120, this.fog.far);
 
     this.sky.position.copy(camera.position);
-    const uniforms = this.sky.material.uniforms;
+    const uniforms = this.skyUniforms;
     uniforms.horizon.value.copy(this.horizon);
     uniforms.zenith.value.copy(this.zenith);
     uniforms.sunlight.value = sunlight * (1 - cloud * .8);

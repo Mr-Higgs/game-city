@@ -1,5 +1,13 @@
 import * as THREE from 'three';
 
+export function reflectionStrength(material: THREE.Material, wetness: number, wetOnly: boolean) {
+  const surface = material as THREE.MeshPhysicalMaterial;
+  if (!(surface.isMeshStandardMaterial || 'isMeshStandardNodeMaterial' in surface)
+      || !surface.visible || surface.transparent) return 0;
+  if (surface.name === 'road' && wetness > .08) return wetness * .8;
+  return !wetOnly && surface.roughness <= .36 && (surface.clearcoat > .4 || surface.metalness > .55) ? 1 : 0;
+}
+
 export class GlossyMask {
   private readonly buffer = new THREE.WebGLRenderTarget(1, 1, {
     minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
@@ -54,11 +62,8 @@ export class GlossyMask {
     source.traverseVisible(object => {
       const mesh = object as THREE.InstancedMesh;
       if (!mesh.isMesh || Array.isArray(mesh.material)) return;
-      const material = mesh.material as THREE.MeshPhysicalMaterial;
-      if (!material.isMeshStandardMaterial || !material.visible || material.transparent) return;
-      const road = material.name === 'road' && wetness > .08;
-      if (!road && (wetOnly || material.roughness > .36
-          || !(material.clearcoat > .4 || material.metalness > .55))) return;
+      const strength = reflectionStrength(mesh.material, wetness, wetOnly);
+      if (!strength) return;
       let proxy = this.proxies.get(mesh);
       if (!proxy) {
         if (mesh.isInstancedMesh) {
@@ -78,7 +83,7 @@ export class GlossyMask {
         this.proxies.set(mesh, proxy);
       }
       if (mesh.isInstancedMesh) (proxy as THREE.InstancedMesh).count = mesh.count;
-      proxy.userData.reflectionStrength = road ? wetness * .8 : 1;
+      proxy.userData.reflectionStrength = strength;
       proxy.matrix.copy(mesh.matrixWorld);
       proxy.matrixWorldNeedsUpdate = true;
       this.scene.add(proxy);

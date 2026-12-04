@@ -7,7 +7,7 @@ import { bloomFilter, displayGrade, filmFinish, fullscreenVertex, geometryEffect
 import { qualityLevels, type EffectLevel, type Settings } from './settings';
 import { GlossyMask } from './render-reflections';
 
-interface FrameLook {
+export interface FrameLook {
   hour: number;
   sunlight: number;
   speed: number;

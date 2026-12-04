@@ -13,6 +13,7 @@ import { Physics } from './physics';
 import { Player } from './player';
 import { Police } from './police';
 import { canRenderHdr, DirectWebGLPipeline, WebGLPipeline } from './render-pipeline';
+import { rendererChoice } from './renderer-choice';
 import { ArtTextureBudget } from './render-texture-budget';
 import { actions, actionNames, effectNames, graphicsEffects, keyLabel, qualityLevels, Settings, type Action, type EffectLevel, type GraphicsEffect } from './settings';
 import { StreetLife } from './street-life';
@@ -117,20 +118,41 @@ async function start() {
   const audio = new GameAudio();
   audio.enabled = settings.audio;
   audio.ambienceEnabled = settings.ambience;
-  const renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance' });
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(54, 1, .2, 1300);
-  const city = new City();
+  const rendering = await (async () => {
+    if (rendererChoice(location.search) === 'webgpu') {
+      const [{ WebGPURenderer }, { nodeSceneLighting }, { NodeRenderPipeline }] = await Promise.all([
+        import('three/webgpu'), import('./node-scene'), import('./node-render-pipeline'),
+      ]);
+      const renderer = new WebGPURenderer({ powerPreference: 'high-performance' });
+      await renderer.init();
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFShadowMap;
+      return {
+        renderer,
+        backend: renderer.coordinateSystem === THREE.WebGPUCoordinateSystem ? 'WebGPU' : 'WebGL 2 (node fallback)',
+        nodes: nodeSceneLighting(renderer, scene),
+        graphics: new NodeRenderPipeline(renderer, scene, camera),
+        legacy: undefined,
+      };
+    }
+    const renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance' });
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    const hdr = canRenderHdr(renderer);
+    const graphics = hdr ? new WebGLPipeline(renderer, scene, camera) : new DirectWebGLPipeline(renderer, scene, camera);
+    return { renderer, backend: graphics.backend, graphics, nodes: undefined, legacy: hdr ? renderer : undefined };
+  })();
+  const { renderer, backend, nodes, graphics, legacy } = rendering;
+  const hdr = !(graphics instanceof DirectWebGLPipeline);
+  const city = new City(nodes?.materials);
   scene.add(city.group);
-  const hdr = canRenderHdr(renderer);
-  const lighting = new Lighting(scene, camera, hdr ? renderer : undefined);
+  const lighting = new Lighting(scene, camera, legacy, nodes);
   const weather = new Weather();
-  const rain = new Rain(scene);
-  const graphics = hdr ? new WebGLPipeline(renderer, scene, camera) : new DirectWebGLPipeline(renderer, scene, camera);
+  const rain = new Rain(scene, nodes?.materials);
   const artTextures = new ArtTextureBudget();
-  const meter = new GraphicsMeter(document.querySelector<HTMLOutputElement>('.graphics-meter')!, renderer, scene, graphics.backend);
+  const meter = new GraphicsMeter(document.querySelector<HTMLOutputElement>('.graphics-meter')!, renderer, scene, backend);
   const coastWall = COAST + 5;
   const physics = await Physics.create(424.9, -119, -CITY_EDGE, coastWall, CITY_EDGE, pier);
   const player = new Player(physics, scene);

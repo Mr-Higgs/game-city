@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { WebGPURenderer } from 'three/webgpu';
 
 const mib = (bytes: number) => (bytes / 2 ** 20).toFixed(1);
 
@@ -43,7 +44,7 @@ export class GraphicsMeter {
 
   constructor(
     private readonly element: HTMLElement,
-    private readonly renderer: THREE.WebGLRenderer,
+    private readonly renderer: THREE.WebGLRenderer | WebGPURenderer,
     private readonly scene: THREE.Scene,
     private readonly backend: string,
   ) {}
@@ -66,7 +67,7 @@ export class GraphicsMeter {
     const { geometryBytes, textureBytes } = sceneMemory(this.scene);
     this.element.textContent = [
       `${this.backend}  ·  ${(1000 * this.frames / elapsed).toFixed(1)} FPS  /  ${(elapsed / this.frames).toFixed(1)} ms`,
-      `${render.calls.toLocaleString()} draw calls  /  ${render.triangles.toLocaleString()} triangles`,
+      `${('drawCalls' in render ? render.drawCalls : render.calls).toLocaleString()} draw calls  /  ${render.triangles.toLocaleString()} triangles`,
       `GPU allocations: ${memory.textures} textures  /  ${memory.geometries} geometries`,
       `Scene memory est.: ${mib(textureBytes)} MiB textures  /  ${mib(geometryBytes)} MiB geometry`,
     ].join('\n');

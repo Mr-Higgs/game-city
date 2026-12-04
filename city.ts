@@ -19,6 +19,7 @@ import {
   wallTextures,
   woodTextures,
 } from './textures.ts';
+import type { FacadeMaterial, SceneMaterials, StreetSurface } from './scene-materials.ts';
 import { duskLights } from './weather.ts';
 
 type Shape = 'box' | 'trunk' | 'leaf' | 'round' | 'peak' | 'sign' | 'pool' | 'face' | 'cover' | 'tank';
@@ -512,7 +513,7 @@ export type SkyState = {
 
 type ClockLook = { hour: number; day: number; wetness: number };
 
-function wallMaterial(style: District | 'lobby', windows: { value: number }, nightSeed: { value: number }) {
+function wallMaterial(style: District | 'lobby', windows: { value: number }, nightSeed: { value: number }, nodes?: SceneMaterials) {
   const maps = wallTextures(style);
   const material = new THREE.MeshStandardMaterial({
     name: style,
@@ -526,6 +527,7 @@ function wallMaterial(style: District | 'lobby', windows: { value: number }, nig
     envMapIntensity: 1.2,
     shadowSide: THREE.FrontSide,
   });
+  if (nodes) return nodes.facade(material, style, windows, nightSeed);
   material.onBeforeCompile = shader => {
     shader.uniforms.duskWindowLights = windows;
     shader.uniforms.windowNight = nightSeed;
@@ -582,7 +584,7 @@ function wallMaterial(style: District | 'lobby', windows: { value: number }, nig
   return material;
 }
 
-function streetMaterial(kind: 'road' | 'pavers' | 'paint' | 'iron', period?: number, wetness?: { value: number }) {
+function streetMaterial(kind: StreetSurface, period?: number, wetness?: { value: number }, nodes?: SceneMaterials) {
   const maps = streetTextures(kind);
   const material = new THREE.MeshStandardMaterial({
     name: kind,
@@ -593,6 +595,7 @@ function streetMaterial(kind: 'road' | 'pavers' | 'paint' | 'iron', period?: num
     normalScale: new THREE.Vector2(.7, .7),
   });
   if (period !== undefined) {
+    if (nodes) return nodes.street(material, period, wetness);
     material.customProgramCacheKey = () => `street:${kind}:${period}:${wetness ? 'wet' : 'dry'}`;
     material.onBeforeCompile = shader => {
       shader.uniforms.surfacePeriod = { value: period };
@@ -651,19 +654,21 @@ export class City {
   private readonly windows = { value: 0 };
   private readonly nightSeed = { value: 0 };
   private readonly wetness = { value: 0 };
-  private readonly wallMaterials = {
-    prism: wallMaterial('prism', this.windows, this.nightSeed),
-    reef: wallMaterial('reef', this.windows, this.nightSeed),
-    ember: wallMaterial('ember', this.windows, this.nightSeed),
-    lago: wallMaterial('lago', this.windows, this.nightSeed),
-    lobby: wallMaterial('lobby', this.windows, this.nightSeed),
-  };
+  private readonly wallMaterials: Record<District | 'lobby', FacadeMaterial>;
   private readonly neonMat = new THREE.MeshBasicMaterial();
   private readonly glowMat: THREE.MeshStandardMaterial;
   private readonly poolMat: THREE.MeshBasicMaterial;
-  private readonly ocean: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private readonly ocean: THREE.Mesh<THREE.PlaneGeometry, THREE.Material>;
+  private readonly oceanUniforms: THREE.ShaderMaterial['uniforms'];
 
-  constructor() {
+  constructor(nodes?: SceneMaterials) {
+    this.wallMaterials = {
+      prism: wallMaterial('prism', this.windows, this.nightSeed, nodes),
+      reef: wallMaterial('reef', this.windows, this.nightSeed, nodes),
+      ember: wallMaterial('ember', this.windows, this.nightSeed, nodes),
+      lago: wallMaterial('lago', this.windows, this.nightSeed, nodes),
+      lobby: wallMaterial('lobby', this.windows, this.nightSeed, nodes),
+    };
     const stuccoTex = stuccoTextures();
     const facadeTex = facadeTextures();
     const asphaltTex = asphaltTextures();
@@ -787,9 +792,9 @@ export class City {
       neon: this.neonMat,
       pool: this.poolMat,
       ...this.wallMaterials,
-      road: streetMaterial('road', 9.8, this.wetness),
-      pavers: streetMaterial('pavers', 3.2),
-      paint: streetMaterial('paint', 2.8),
+      road: streetMaterial('road', 9.8, this.wetness, nodes),
+      pavers: streetMaterial('pavers', 3.2, undefined, nodes),
+      paint: streetMaterial('paint', 2.8, undefined, nodes),
       iron: streetMaterial('iron'),
     };
 
@@ -898,13 +903,19 @@ export class City {
           }`,
       }),
     );
+    const legacyOcean = this.ocean.material as THREE.ShaderMaterial;
+    this.oceanUniforms = legacyOcean.uniforms;
+    if (nodes) {
+      this.ocean.material = nodes.ocean(legacyOcean);
+      legacyOcean.dispose();
+    }
     this.ocean.rotation.x = -Math.PI / 2;
     this.ocean.position.set(2030, -0.22, 0);
     this.group.add(base, this.ocean);
   }
 
   update(x: number, z: number, seconds: number, sunlight: number, sky?: SkyState, clock?: ClockLook) {
-    const uniforms = this.ocean.material.uniforms;
+    const uniforms = this.oceanUniforms;
     uniforms.uTime.value = seconds;
     uniforms.uLight.value = 0.16 + sunlight * 0.84;
     if (sky) {

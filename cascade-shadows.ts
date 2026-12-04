@@ -3,6 +3,16 @@ import { CSM } from 'three/addons/csm/CSM.js';
 
 type Hooks = Pick<THREE.Material, 'onBeforeCompile' | 'customProgramCacheKey'>;
 
+export const shadowSettings = {
+  maxFar: 108, shadowBias: -.00015, lightNear: .5, lightFar: 250, lightMargin: 72, normalBias: .035,
+};
+
+export function cascadeSplits(count: number, _near: number, far: number, breaks: number[]) {
+  if (count === 3) breaks.push(18 / far, 44 / far);
+  if (count === 2) breaks.push(29 / far);
+  breaks.push(1);
+}
+
 export class CascadeShadows {
   private csm?: CSM;
   private readonly hooks = new Map<THREE.Material, Hooks>();
@@ -12,8 +22,13 @@ export class CascadeShadows {
     position: new THREE.Vector3(), target: new THREE.Vector3(),
   }));
   private frame = 0;
+  private readonly scene: THREE.Scene;
+  private readonly camera: THREE.PerspectiveCamera;
 
-  constructor(private readonly scene: THREE.Scene, private readonly camera: THREE.PerspectiveCamera) {}
+  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    this.scene = scene;
+    this.camera = camera;
+  }
 
   configure(cascades: number, shadowSize: number) {
     this.frame = 0;
@@ -33,15 +48,10 @@ export class CascadeShadows {
     }
     this.csm = new CSM({
       parent: this.scene, camera: this.camera, cascades, shadowMapSize: shadowSize,
-      maxFar: 108, mode: 'custom', shadowBias: -.00015, lightNear: .5, lightFar: 250, lightMargin: 72,
-      customSplitsCallback: (count, _near, far, breaks) => {
-        if (count === 3) breaks.push(18 / far, 44 / far);
-        if (count === 2) breaks.push(29 / far);
-        breaks.push(1);
-      },
+      ...shadowSettings, mode: 'custom', customSplitsCallback: cascadeSplits,
     });
     for (const light of this.csm.lights) {
-      light.shadow.normalBias = .035;
+      light.shadow.normalBias = shadowSettings.normalBias;
       light.shadow.autoUpdate = false;
     }
   }

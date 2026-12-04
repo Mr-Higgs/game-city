@@ -1,7 +1,11 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { InstancedMesh, Matrix4 } from 'three';
+import { Color, InstancedMesh, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { City } from './city.ts';
+import { Lighting } from './lighting.ts';
+import { NodeCascadeShadows, nodeSceneMaterials } from './node-scene.ts';
+import { Rain } from './rain.ts';
+import { Weather } from './weather.ts';
 
 const near = (a, b) => Math.abs(a - b) < .001;
 const batch = (group, material) => group.children.find(
@@ -70,4 +74,51 @@ test('street surfaces use distinct shader programs and only asphalt gets puddles
     assert.equal('roadWetness' in shader.uniforms, material.name === 'road');
     assert.equal(shader.fragmentShader.includes('float puddles'), material.name === 'road');
   }
+});
+
+test('node scene factories install custom materials and preserve the wet asphalt variant', () => {
+  const scene = new Scene();
+  const camera = new PerspectiveCamera();
+  const shadows = new NodeCascadeShadows(scene);
+  const materials = nodeSceneMaterials;
+  const lighting = new Lighting(scene, camera, undefined, { materials, shadows, environment: () => null });
+  const city = new City(materials);
+  scene.add(city.group);
+  const rain = new Rain(scene, materials);
+  const sunlight = lighting.update(18, camera, 12, new Weather(), true);
+  rain.update(.7, 12, camera, 500);
+  city.update(3, 3, 12, sunlight, lighting, { hour: 18, day: 1, wetness: .7 });
+
+  const { group } = city.collisionChunks().get('0,0');
+  for (const kind of ['road', 'pavers', 'paint']) {
+    const { material } = batch(group, kind);
+    assert.ok(material.isMeshStandardNodeMaterial && material.colorNode && material.roughnessNode);
+    assert.equal(Boolean(material.metalnessNode), kind === 'road');
+  }
+  assert.ok(batch(group, 'prism').material.facadeColor);
+  assert.ok(city.group.children.find(object => object.material?.fragmentNode));
+  assert.ok(scene.children.find(object => object.isMesh && object.material.fragmentNode));
+  assert.ok(scene.children.find(object => object.isLineSegments && object.visible && object.material.positionNode));
+});
+
+test('node shadow presets replace the source light and keep the legacy split distances', () => {
+  const scene = new Scene();
+  const shadows = new NodeCascadeShadows(scene);
+  const light = () => scene.children.find(object => object.isDirectionalLight);
+  for (const [count, size, splits] of [[3, 2048, [18, 44]], [2, 2048, [29]], [1, 1024, []]]) {
+    const previous = light();
+    shadows.configure(count, size);
+    assert.notEqual(light(), previous);
+    assert.equal(scene.children.filter(object => object.isDirectionalLight).length, 1);
+    assert.equal(light().shadow.mapSize.width, size);
+    const node = light().shadow.shadowNode;
+    const breaks = [];
+    node.customSplitsCallback(count, .2, 108, breaks);
+    assert.deepEqual(breaks, [...splits.map(distance => distance / 108), 1]);
+    shadows.configure(count, size);
+    assert.equal(light().shadow.shadowNode, node);
+  }
+  shadows.update(new Vector3(0, 1, 0), new Color(0xffffff), 2, () => {});
+  assert.deepEqual(light().position.toArray(), [0, 1, 0]);
+  assert.equal(light().intensity, 2);
 });
