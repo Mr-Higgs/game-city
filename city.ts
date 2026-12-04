@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CHUNK, CITY_EDGE, COAST, TILE, chunkWindow, districtAt, districts, type District } from './districts';
 
-type Shape = 'box' | 'trunk' | 'leaf' | 'round' | 'peak';
+type Shape = 'box' | 'trunk' | 'leaf' | 'round' | 'peak' | 'sign';
 type Surface = 'solid' | 'glass' | 'glow';
 export type SolidBox = { x: number; y: number; z: number; w: number; h: number; d: number };
 type Stamp = { matrix: THREE.Matrix4; tint: number };
@@ -13,6 +13,7 @@ const shapes: Record<Shape, THREE.BufferGeometry> = {
   leaf: new THREE.OctahedronGeometry(.7),
   round: new THREE.IcosahedronGeometry(.6, 1),
   peak: new THREE.ConeGeometry(.72, 1, 4),
+  sign: new THREE.CircleGeometry(.5, 8, Math.PI / 8),
 };
 const asphalt = 0x4e595f;
 const concrete = 0xcfc7b4;
@@ -96,6 +97,15 @@ function streetlight(s: Stamps, x: number, z: number, side: number) {
   s.solids.push({ x, y: 2.9, z, w: .17, h: 5.8, d: .17 });
   s.box(0x58696b, x + side * .63, 5.58, z, 1.4, .17, .19, true);
   s.box(0xffd28b, x + side * 1.22, 5.48, z, .5, .11, .31, true, 'glow');
+}
+
+function stopSign(s: Stamps, x: number, z: number, facing: number) {
+  const nx = Math.sin(facing);
+  const nz = Math.cos(facing);
+  s.box(0x58696b, x, 1.14, z, .095, 2.28, .095, true);
+  s.add('sign', 0xffedda, x + nx * .058, 2.15, z + nz * .058, .74, .74, 1, true, facing);
+  s.add('sign', 0xc64e4b, x + nx * .069, 2.15, z + nz * .069, .65, .65, 1, true, facing);
+  s.add('box', 0xffedda, x + nx * .081, 2.15, z + nz * .081, .35, .065, .018, true, facing);
 }
 
 function bench(s: Stamps, x: number, z: number) {
@@ -193,6 +203,10 @@ function gridTile(s: Stamps, x: number, z: number) {
     s.box(0xf0e4d1, x + 1.9 + stripe * 1.62, .012, z + 12.8, .72, .016, 2.2, true);
     s.box(0xf0e4d1, x + 12.8, .012, z + 1.9 + stripe * 1.62, 2.2, .016, .72, true);
   }
+  if (z > -CITY_EDGE) stopSign(s, x - 1.3, z - 3, Math.PI);
+  if (x > -CITY_EDGE) stopSign(s, x - 3, z + 13.2, -Math.PI / 2);
+  if (z < CITY_EDGE - TILE) stopSign(s, x + 13.4, z + 15.6, 0);
+  if (!coast) stopSign(s, x + 15.6, z - 1.3, Math.PI / 2);
   streetlight(s, x + 13.16, z + 15, -1);
   streetlight(s, x + 13.16, z + 46, -1);
   const palette = districts[district].colors;

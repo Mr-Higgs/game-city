@@ -9,6 +9,7 @@ const trousers = new THREE.MeshLambertMaterial({ color: 0x3b5666 });
 const dark = new THREE.MeshLambertMaterial({ color: 0x24313b });
 const skin = new THREE.MeshLambertMaterial({ color: 0xab6c51 });
 const hair = new THREE.MeshLambertMaterial({ color: 0x382b2b });
+const wardrobe = new Map<number, THREE.MeshLambertMaterial>();
 
 function piece(parent: THREE.Group, geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number) {
   const mesh = new THREE.Mesh(geometry, material);
@@ -25,7 +26,7 @@ function pivot(parent: THREE.Group, x: number, y: number, z: number) {
   return group;
 }
 
-class Avatar {
+export class Avatar {
   readonly group = new THREE.Group();
   private readonly rig = new THREE.Group();
   private readonly arms: THREE.Group[] = [];
@@ -34,11 +35,16 @@ class Avatar {
   private gait = 0;
   private yaw: number;
 
-  constructor(yaw: number) {
+  constructor(yaw: number, color?: number) {
     this.yaw = yaw;
+    let top = cloth;
+    if (color !== undefined) {
+      if (!wardrobe.has(color)) wardrobe.set(color, new THREE.MeshLambertMaterial({ color }));
+      top = wardrobe.get(color)!;
+    }
     this.group.add(this.rig);
     piece(this.rig, unit, trousers, 0, .88, 0, .38, .2, .26);
-    piece(this.rig, round, cloth, 0, 1.19, 0, .53, .46, .28);
+    piece(this.rig, round, top, 0, 1.19, 0, .53, .46, .28);
     piece(this.rig, unit, seam, 0, 1.25, .143, .31, .045, .027);
     piece(this.rig, unit, dark, 0, 1.2, -.147, .032, .31, .025);
     piece(this.rig, round, skin, 0, 1.45, 0, .125, .13, .125);
@@ -48,7 +54,7 @@ class Avatar {
       piece(this.rig, unit, dark, side * .055, 1.62, -.124, .07, .042, .03);
       const arm = pivot(this.rig, side * .255, 1.38, 0);
       arm.rotation.z = side * .14;
-      piece(arm, round, cloth, 0, -.15, 0, .14, .255, .15);
+      piece(arm, round, top, 0, -.15, 0, .14, .255, .15);
       piece(arm, round, skin, 0, -.36, 0, .108, .148, .11);
       this.arms.push(arm);
       const leg = pivot(this.rig, side * .104, .82, 0);

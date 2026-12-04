@@ -10,6 +10,8 @@ npm run build
 
 The production build lives in `dist/` and can be served by a static host. Open the game in a WebGL 2 browser on desktop.
 
+Play the current build at [dade-city.vercel.app](https://dade-city.vercel.app/).
+
 | Control | Action |
 | --- | --- |
 | **WASD** | Walk; in a car, accelerate, brake/reverse and steer; move through the aerial survey |
@@ -29,3 +31,7 @@ Run the deterministic map and movement checks with `npm test` (Node 22+).
 ## Vehicles
 
 `vehicle.ts` defines the Quay Flash coupe, Saltline Wagon, and Kite Compact. Add a model spec to `carTypes` for its shape, mass, power, speed and grip; then spawn it alongside the other playable cars in `main.ts`. The chassis and tire forces are simulated by Rapier. The handbrake locks the rear wheels and reduces rear grip so the car can slide through a turn.
+
+## Street life
+
+`lanes.ts` connects the city's road grid into directed lanes. Cars brake at every junction, give the intersection to one car at a time, then follow a curve into the next lane. `street-life.ts` keeps a bounded population around the player and sends walkers down sidewalks; walkers run away from nearby fast-moving traffic.

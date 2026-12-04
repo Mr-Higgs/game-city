@@ -4,6 +4,7 @@ import { CITY_EDGE, COAST, districtAt, districts, streetAt } from './districts';
 import { Lighting } from './lighting';
 import { Physics } from './physics';
 import { Player } from './player';
+import { StreetLife } from './street-life';
 import { ChaseCamera, Vehicle, parked, type DriveInput } from './vehicle';
 import './style.css';
 
@@ -43,14 +44,16 @@ async function start() {
   const player = new Player(physics, scene);
   const cars = [
     new Vehicle('coupe', physics.world, scene, 419, -124, -Math.PI / 2),
-    new Vehicle('wagon', physics.world, scene, 392.8, -96, Math.PI),
-    new Vehicle('compact', physics.world, scene, 387.3, -154, 0),
+    new Vehicle('wagon', physics.world, scene, 394.8, -96, Math.PI),
+    new Vehicle('compact', physics.world, scene, 385.1, -154, 0),
   ];
   const chase = new ChaseCamera();
   const drive: DriveInput = { steer: 0, throttle: 0, handbrake: false };
+  const streetLife = new StreetLife(scene, physics.world);
   let activeCar: Vehicle | null = null;
   const stepCars = () => {
     for (const car of cars) car.step(car === activeCar ? drive : parked, physics.world.timestep);
+    streetLife.step(physics.world.timestep, activeCar?.position ?? player.position, cars);
   };
   app.prepend(renderer.domElement);
 
@@ -159,6 +162,7 @@ async function start() {
       if (!activeCar) player.look((Number(keys.has('KeyE')) - Number(keys.has('KeyQ'))) * delta * 1.9, 0);
       player.update(delta, activeCar ? 0 : right, activeCar ? 0 : forward, keys.has('ShiftLeft') || keys.has('ShiftRight'), stepCars);
       for (const car of cars) car.sync();
+      streetLife.draw(delta);
       if (activeCar) chase.update(camera, activeCar, physics, delta);
       else {
         player.camera(camera);

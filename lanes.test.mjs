@@ -1,0 +1,47 @@
+import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import { LaneDriver, LaneGraph, STOP_LINE, lanePoint, sidewalkDirection } from './lanes.ts';
+
+test('opposing traffic occupies separate lanes connected by intersections', () => {
+  const graph = new LaneGraph(512, 64, 390);
+  const coast = graph.nodes.find(n => n.x === 390 && n.z === -122);
+  assert.equal(coast.exits.length, 3);
+  const north = coast.exits.find(lane => lane.dz < 0);
+  const south = north.to.exits.find(lane => lane.to === coast);
+  assert.equal(lanePoint(north, 32, {}).x, 392.8);
+  assert.equal(lanePoint(south, 32, {}).x, 387.2);
+});
+
+test('a car observes the stop line and crosses only when the intersection is free', () => {
+  const graph = new LaneGraph(512, 64, 390);
+  const lane = graph.lanes.find(l => l.to.x === 390 && l.to.z === -122);
+  const reserve = new Set([lane.to.id]);
+  const driver = new LaneDriver(lane, 20, 1);
+  for (let i = 0; i < 360; i++) driver.step(1 / 60, Infinity, reserve, 1);
+  assert.equal(driver.progress, lane.distance - STOP_LINE);
+  assert.equal(driver.speed, 0);
+  assert.equal(driver.crossing, null);
+  assert.ok(driver.stopped > 0 && driver.stopped < .52);
+  reserve.delete(lane.to.id);
+  driver.step(1 / 60, Infinity, reserve, 1);
+  assert.equal(driver.crossing, null);
+  reserve.add(lane.to.id);
+  for (let i = 0; i < 60; i++) driver.step(1 / 60, Infinity, reserve, 1);
+  assert.equal(driver.crossing, null);
+  reserve.delete(lane.to.id);
+  driver.step(1 / 60, Infinity, reserve, 1);
+  assert.ok(driver.crossing);
+  assert.ok(reserve.has(lane.to.id));
+  for (let i = 0; i < 210 && driver.crossing; i++) driver.step(1 / 60, Infinity, reserve, 1);
+  assert.equal(driver.crossing, null);
+  assert.equal(driver.lane.from, lane.to);
+  assert.ok(!reserve.has(lane.to.id));
+});
+
+test('a pedestrian flees along the sidewalk away from a fast approach, not a parked car', () => {
+  const point = { x: 426, z: -122 };
+  assert.equal(sidewalkDirection(point, 'z', 1, [{ x: 422, z: -120, speed: 0 }]), 0);
+  assert.equal(sidewalkDirection(point, 'z', 1, [{ x: 422, z: -120, speed: 8 }]), -1);
+  assert.equal(sidewalkDirection(point, 'z', -1, [{ x: 422, z: -125, speed: 8 }]), 1);
+  assert.equal(sidewalkDirection(point, 'z', 1, [{ x: 408, z: -120, speed: 8 }]), 0);
+});
