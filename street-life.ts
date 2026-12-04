@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { CITY_EDGE, TILE } from './districts';
-import { LaneDriver, LaneGraph, STOP_LINE, laneHeadway, lanePoint, sidewalkDirection, type Lane, type Point } from './lanes';
+import { clearTurn, LaneDriver, LaneGraph, STOP_LINE, laneHeadway, lanePoint, sidewalkDirection, type Lane, type Point } from './lanes';
 import { Avatar } from './player';
 import { addCarColliders, carModel, type CarType, type Vehicle } from './vehicle';
 
@@ -22,6 +22,7 @@ export class StreetLife {
   private scan = 0;
   private next = 0;
   private readonly spawnPoint = { x: 0, z: 0 };
+  private readonly turnSample = { x: 0, z: 0 };
 
   constructor(scene: THREE.Scene, world: RAPIER.World) {
     this.scene = scene;
@@ -116,6 +117,8 @@ export class StreetLife {
       this.populate(focus, cars);
     }
     const onFoot = cars.every(car => car.position !== focus);
+    const actorObstacles = cars.map(car => car.position);
+    const playerObstacles: Point[] = onFoot ? [...actorObstacles, focus] : actorObstacles;
     for (const auto of this.autos) {
       const { lane, position } = auto.agent;
       let headway = Infinity;
@@ -125,7 +128,10 @@ export class StreetLife {
       }
       for (const car of cars) headway = Math.min(headway, laneHeadway(lane, position, car.position, 1.8));
       if (onFoot) headway = Math.min(headway, laneHeadway(lane, position, focus, 1.5));
-      auto.agent.step(dt, headway, this.reserved, auto.seed + lane.from.id * 11 + lane.to.id);
+      auto.agent.step(dt, headway, this.reserved, auto.seed + lane.from.id * 11 + lane.to.id, (next, across) => {
+        const exitTraffic = this.autos.filter(other => other !== auto && other.agent.lane === next).map(other => other.agent.position);
+        return clearTurn(lane, next, across, [...playerObstacles, ...exitTraffic], this.turnSample);
+      });
       auto.body.setNextKinematicTranslation({ x: position.x, y: .57, z: position.z });
       const angle = auto.agent.yaw / 2;
       auto.body.setNextKinematicRotation({ x: 0, y: Math.sin(angle), z: 0, w: Math.cos(angle) });

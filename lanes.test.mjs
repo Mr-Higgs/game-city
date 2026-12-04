@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { LaneDriver, LaneGraph, STOP_LINE, laneHeadway, lanePoint, sidewalkDirection } from './lanes.ts';
+import { clearTurn, LaneDriver, LaneGraph, STOP_LINE, laneHeadway, lanePoint, sidewalkDirection } from './lanes.ts';
 
 test('opposing traffic occupies separate lanes connected by intersections', () => {
   const graph = new LaneGraph(512, 64, 390);
@@ -58,4 +58,24 @@ test('an approaching traffic car brakes for an on-foot player or a parked car ah
   assert.ok(driver.progress > 29 && driver.progress < 30);
   for (let i = 0; i < 360; i++) driver.step(1 / 60, laneHeadway(lane, driver.position, parked, 1.8), reserved, 0);
   assert.ok(driver.progress > 36 && driver.progress < 37);
+});
+
+test('a stopped driver waits for the exit lane or turn to clear before reserving a junction', () => {
+  const graph = new LaneGraph(512, 64, 390);
+  const lane = graph.lanes.find(l => l.to.x === 390 && l.to.z === -122);
+  const exit = lane.to.exits.find(l => l.to !== lane.from);
+  const out = lanePoint(exit, STOP_LINE + 5, {});
+  const obstacles = [out];
+  const allow = (next, across) => clearTurn(lane, next, across, obstacles, {});
+  const driver = new LaneDriver(lane, lane.distance - STOP_LINE, 1);
+  const reserve = new Set();
+  for (let i = 0; i < 120; i++) driver.step(1 / 60, Infinity, reserve, 0, allow);
+  assert.equal(driver.crossing, null);
+  assert.ok(!reserve.has(lane.to.id));
+  obstacles.length = 0;
+  driver.step(1 / 60, Infinity, reserve, 0, allow);
+  assert.equal(driver.crossing, exit);
+  obstacles.push(out);
+  driver.step(1 / 60, Infinity, reserve, 0, allow);
+  assert.equal(driver.speed, 0);
 });

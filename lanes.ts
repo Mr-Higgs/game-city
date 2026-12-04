@@ -18,6 +18,24 @@ export function laneHeadway(lane: Lane, position: Point, obstacle: Point, halfWi
   return forward > 0 && side < halfWidth ? forward : Infinity;
 }
 
+function crossingPoint(lane: Lane, next: Lane, a: number, point: Point) {
+  const b = 1 - a;
+  const { x, z } = lane.to;
+  point.x = x + STOP_LINE * (-lane.dx * b * b + next.dx * a * a) - (lane.dz * b + next.dz * a) * LANE_OFFSET;
+  point.z = z + STOP_LINE * (-lane.dz * b * b + next.dz * a * a) + (lane.dx * b + next.dx * a) * LANE_OFFSET;
+  return point;
+}
+
+export function clearTurn(lane: Lane, next: Lane, across: number, obstacles: readonly Point[], sample: Point) {
+  const blocked = () => obstacles.some(obstacle => Math.hypot(sample.x - obstacle.x, sample.z - obstacle.z) < 3.7);
+  for (let i = 1; i <= 6; i++) {
+    crossingPoint(lane, next, across + (1 - across) * i / 6, sample);
+    if (blocked()) return false;
+  }
+  lanePoint(next, STOP_LINE + 5, sample);
+  return !blocked();
+}
+
 export class LaneGraph {
   readonly lanes: Lane[] = [];
   readonly nodes: Junction[] = [];
@@ -62,21 +80,21 @@ export class LaneDriver {
     lanePoint(lane, progress, this.position);
   }
 
-  step(dt: number, headway: number, reserved: Set<number>, turn: number) {
+  step(dt: number, headway: number, reserved: Set<number>, turn: number, canTurn = (_next: Lane, _across: number) => true) {
     const lane = this.lane;
     if (this.crossing) {
       const next = this.crossing;
+      if (!canTurn(next, this.across)) {
+        this.speed = Math.max(0, this.speed - dt * 12);
+        return;
+      }
       const straight = lane.dx === next.dx && lane.dz === next.dz;
       const distance = straight ? STOP_LINE * 2 : 12.2;
       this.speed = Math.min(straight ? 8 : 6, this.speed + dt * 4.2);
       this.across = Math.min(1, this.across + this.speed * dt / distance);
-      const { x, z } = lane.to;
       const a = this.across;
       const b = 1 - a;
-      const offsetX = (lane.dz * b + next.dz * a) * -LANE_OFFSET;
-      const offsetZ = (lane.dx * b + next.dx * a) * LANE_OFFSET;
-      this.position.x = x + STOP_LINE * (-lane.dx * b * b + next.dx * a * a) + offsetX;
-      this.position.z = z + STOP_LINE * (-lane.dz * b * b + next.dz * a * a) + offsetZ;
+      crossingPoint(lane, next, a, this.position);
       this.yaw = Math.atan2(lane.dx * b + next.dx * a, lane.dz * b + next.dz * a);
       if (a >= 1) {
         reserved.delete(lane.to.id);
@@ -98,8 +116,9 @@ export class LaneDriver {
       this.stopped += dt;
       if (this.stopped >= .52 && !reserved.has(lane.to.id)) {
         const exits = lane.to.exits.filter(next => next.to !== lane.from);
-        if (exits.length) {
-          this.crossing = exits[turn % exits.length];
+        const next = exits[turn % exits.length];
+        if (next && canTurn(next, 0)) {
+          this.crossing = next;
           this.across = 0;
           reserved.add(lane.to.id);
         }
